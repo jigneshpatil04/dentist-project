@@ -1,0 +1,15 @@
+# Lumina Dental Studio - Live Web Hosting Security Rules
+Options -Indexes
+
+<IfModule mod_authz_core.c>
+  <FilesMatch "\.(json|sql|log|bat|ps1|md|lock|example\.php)$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+  <FilesMatch "\.(json|sql|log|bat|ps1|md|lock|example\.php)$">
+    Order allow,deny
+    Deny from all
+  </FilesMatch>
+</IfModule>

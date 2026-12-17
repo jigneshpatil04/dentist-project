@@ -1,0 +1,18 @@
+# Local Node / WhatsApp Web bridge runtime & sessions
+whatsapp-service/node_modules/
+whatsapp-service/.wwebjs_auth/
+whatsapp-service/.wwebjs_cache/
+whatsapp-service/.http_cache/
+whatsapp-service/service.log
+whatsapp-service/active-session.txt
+.wwebjs_cache/
+
+# Local runtime state, session files, and environment secrets
+data/sessions/
+data/whatsapp-bridge-start.lock
+data/feedback-pending.json
+data/whatsapp-settings.json
+config/production.php
+
+# Build output
+dist/
