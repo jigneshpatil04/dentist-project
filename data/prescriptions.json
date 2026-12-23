@@ -1,0 +1,464 @@
+[
+    {
+        "rx_id": "RX-F6B6C1",
+        "reference_code": "LDS-F89F76",
+        "date": "2026-12-16",
+        "patient_name": "chirag patil",
+        "phone": "99706 44504",
+        "phone_display": "+919970644504",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-16",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-F89F76_chirag_patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-F89F76_chirag_patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-16 11:19:22"
+    },
+    {
+        "rx_id": "RX-C209BE",
+        "reference_code": "LDS-D384E5",
+        "date": "2026-12-16",
+        "patient_name": "tejas patil",
+        "phone": "84829 61361",
+        "phone_display": "+918482961361",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "disimpaction",
+        "category_name": "Disimpaction or Wisdom Tooth Removal",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-16",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Post-surgical infection control"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic surgical site coverage"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg + Serratiopeptidase 15mg",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Reduces wisdom tooth pain & jaw swelling"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            },
+            {
+                "name": "Chlorhexidine Gluconate 0.2% Mouthwash",
+                "dosage": "10 ml",
+                "timing": "Twice Daily (Start after 24 hours)",
+                "duration": "7 Days",
+                "notes": "Gentle rinse only, do not spit forcefully"
+            }
+        ],
+        "instructions": "Bite firmly on gauze for 45-60 minutes. Apply an external cold ice pack intermittently for the first 24 hours to reduce swelling. Eat soft, cool foods and avoid straws, smoking, or hot\/spicy food for 48 hours.",
+        "pdf_filename": "Prescription_LDS-D384E5_tejas_patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-D384E5_tejas_patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-16 06:38:24"
+    },
+    {
+        "rx_id": "RX-FF624C",
+        "reference_code": "LDS-8CB507",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "09322159403",
+        "phone_display": "+919322159403",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-8CB507_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-8CB507_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 12:34:39"
+    },
+    {
+        "rx_id": "RX-2FE0A8",
+        "reference_code": "LDS-B8FFA6",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "09322159403",
+        "phone_display": "+919322159403",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-B8FFA6_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-B8FFA6_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 12:20:48"
+    },
+    {
+        "rx_id": "RX-C4649D",
+        "reference_code": "LDS-8A1B5C",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "90286 14191",
+        "phone_display": "+919028614191",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-8A1B5C_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-8A1B5C_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 12:19:10"
+    },
+    {
+        "rx_id": "RX-53F3C7",
+        "reference_code": "LDS-F5B157",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "90286 14191",
+        "phone_display": "+919028614191",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "aligners",
+        "category_name": "Braces or Aligner",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Paracetamol 500mg",
+                "dosage": "1 Tablet",
+                "timing": "SOS (First 1-2 days after adjustment\/tray)",
+                "duration": "As needed",
+                "notes": "Eases initial orthodontic soreness"
+            },
+            {
+                "name": "Orthodontic Relief Wax \/ Lip Moisturiser",
+                "dosage": "Topical",
+                "timing": "Apply if brackets or tray edges rub",
+                "duration": "As needed",
+                "notes": "External comfort care"
+            }
+        ],
+        "instructions": "For aligners: wear 20-22 hours daily and rinse with cool water. For braces: avoid hard, sticky, or crunchy foods and brush carefully around brackets after meals.",
+        "pdf_filename": "Prescription_LDS-F5B157_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-F5B157_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 12:00:33"
+    },
+    {
+        "rx_id": "RX-E97D97",
+        "reference_code": "LDS-3B58E8",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "09322159403",
+        "phone_display": "+919322159403",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-3B58E8_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-3B58E8_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": false,
+        "created_at": "2026-12-15 11:54:51"
+    },
+    {
+        "rx_id": "RX-7FBD88",
+        "reference_code": "LDS-6CFD92",
+        "date": "2026-12-15",
+        "patient_name": "ketan chudhari",
+        "phone": "90286 14191",
+        "phone_display": "+919028614191",
+        "doctor": "Dr. Ketan Chaudhari",
+        "category_id": "whitening_veneers",
+        "category_name": "Laser Whitening & Porcelain Veneers",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "2026-12-15",
+        "medicines": [
+            {
+                "name": "Nano-Hydroxyapatite Desensitizing Toothpaste",
+                "dosage": "Pea-sized",
+                "timing": "Morning & Night Brushing",
+                "duration": "14 Days",
+                "notes": "Seals enamel tubules & stops zingers"
+            }
+        ],
+        "instructions": "Follow a white diet (avoid coffee, tea, turmeric, berries, and smoking) for 48 hours after whitening.",
+        "pdf_filename": "Prescription_LDS-6CFD92_ketan_chudhari.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-6CFD92_ketan_chudhari.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 06:38:15"
+    },
+    {
+        "rx_id": "RX-2E90A3",
+        "reference_code": "LDS-9D72AD",
+        "date": "2026-12-15",
+        "patient_name": "tejas patill",
+        "phone": "8482961361",
+        "phone_display": "+918482961361",
+        "doctor": "Dr. Marcus Chen, DMD",
+        "category_id": "implants",
+        "category_name": "Dental Implants (3D-Guided)",
+        "status": "Completed",
+        "tooth_notes": "",
+        "follow_up_date": "",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (625mg)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Surgical antibiotic prophylaxis"
+            },
+            {
+                "name": "Ibuprofen 400mg + Paracetamol 325mg",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Post-implant comfort"
+            },
+            {
+                "name": "Pantoprazole 40mg",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            },
+            {
+                "name": "Chlorhexidine 0.12% Antiseptic Rinse",
+                "dosage": "15 ml",
+                "timing": "Twice Daily (After Meals)",
+                "duration": "10 Days",
+                "notes": "Keep implant site clean"
+            }
+        ],
+        "instructions": "Stick to soft, cool foods for the first 48 hours. Avoid disturbing the surgical site with fingers or toothbrush bristles. Sleep with head slightly elevated tonight.",
+        "pdf_filename": "Prescription_LDS-9D72AD_tejas_patill.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-9D72AD_tejas_patill.pdf",
+        "whatsapp_sent": true,
+        "created_at": "2026-12-15 06:19:49"
+    },
+    {
+        "rx_id": "RX-3D7AA5",
+        "reference_code": "LDS-C27843",
+        "date": "2026-12-15",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "09322159403",
+        "phone_display": "+919322159403",
+        "doctor": "Dr. Elena Vance, DDS",
+        "category_id": "root_canal",
+        "category_name": "Root Canal Treatment (RCT)",
+        "status": "Completed",
+        "tooth_notes": "jbxakn",
+        "follow_up_date": "2026-12-16",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course"
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control"
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief"
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection"
+            },
+            {
+                "name": "Chlorhexidine Gluconate 0.2% Mouthwash",
+                "dosage": "10 ml Rinse",
+                "timing": "Twice Daily (After Brushing)",
+                "duration": "7 Days",
+                "notes": "Swish gently for 30 sec, do not swallow"
+            }
+        ],
+        "instructions": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "pdf_filename": "Prescription_LDS-C27843_Jignesh_Rajaram_Patil.pdf",
+        "pdf_path": "C:\\xampp\\htdocs\\dentist project\\data\\prescriptions\\Prescription_LDS-C27843_Jignesh_Rajaram_Patil.pdf",
+        "whatsapp_sent": false,
+        "created_at": "2026-12-15 06:13:59"
+    }
+]

@@ -1,4 +1,5 @@
 # Local Node / WhatsApp Web bridge runtime & sessions
+node_modules/
 whatsapp-service/node_modules/
 whatsapp-service/.wwebjs_auth/
 whatsapp-service/.wwebjs_cache/
@@ -14,5 +15,6 @@ data/feedback-pending.json
 data/whatsapp-settings.json
 config/production.php
 
-# Build output
+# Build output & env
 dist/
+.env

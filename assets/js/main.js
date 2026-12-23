@@ -1,0 +1,862 @@
+/**
+ * Lumina Dental Studio - Interactive UI Scripts
+ */
+document.addEventListener('DOMContentLoaded', () => {
+  // 1. Mobile Navigation Drawer (Right-side slide-over)
+  const menuBtn = document.getElementById('mobileMenuBtn');
+  const drawer = document.getElementById('mobileDrawer');
+  const drawerBackdrop = document.getElementById('mobileDrawerBackdrop');
+  const drawerCloseBtn = document.getElementById('mobileDrawerClose');
+  if (menuBtn && drawer) {
+    let closeTimer = null;
+
+    const openDrawer = () => {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      drawer.removeAttribute('hidden');
+      if (drawerBackdrop) drawerBackdrop.removeAttribute('hidden');
+      void drawer.offsetWidth;
+      drawer.classList.add('is-open');
+      if (drawerBackdrop) drawerBackdrop.classList.add('is-open');
+      drawer.setAttribute('aria-hidden', 'false');
+      menuBtn.setAttribute('aria-expanded', 'true');
+      document.body.style.overflow = 'hidden';
+    };
+
+    const closeDrawer = () => {
+      drawer.classList.remove('is-open');
+      if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+      menuBtn.setAttribute('aria-expanded', 'false');
+      document.body.style.overflow = '';
+      closeTimer = setTimeout(() => {
+        if (!drawer.classList.contains('is-open')) {
+          drawer.setAttribute('hidden', '');
+          if (drawerBackdrop) drawerBackdrop.setAttribute('hidden', '');
+        }
+      }, 260);
+    };
+
+    menuBtn.addEventListener('click', () => {
+      if (drawer.classList.contains('is-open')) {
+        closeDrawer();
+      } else {
+        openDrawer();
+      }
+    });
+
+    if (drawerCloseBtn) {
+      drawerCloseBtn.addEventListener('click', closeDrawer);
+    }
+
+    if (drawerBackdrop) {
+      drawerBackdrop.addEventListener('click', closeDrawer);
+    }
+
+    drawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', closeDrawer);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && drawer.classList.contains('is-open')) {
+        closeDrawer();
+      }
+    });
+  }
+
+  // 2. Service Category Filtering
+  const filterBtns = document.querySelectorAll('[data-filter-btn]');
+  const serviceCards = document.querySelectorAll('[data-service-category]');
+  if (filterBtns.length && serviceCards.length) {
+    filterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const category = btn.getAttribute('data-filter-btn');
+        filterBtns.forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+
+        serviceCards.forEach((card) => {
+          const cardCat = card.getAttribute('data-service-category');
+          if (category === 'All' || cardCat === category) {
+            card.classList.remove('is-hidden');
+          } else {
+            card.classList.add('is-hidden');
+          }
+        });
+      });
+    });
+  }
+
+  // 3. Interactive Smile Goal Advisor (on Homepage)
+  const goalRecommendations = {
+    checkup: {
+      title: 'Comprehensive Exam & Airflow Cleaning',
+      desc: 'Best if it has been 6+ months since your last checkup. Includes gentle warm-water biofilm removal, digital low-dose imaging, and an unhurried exam.',
+      duration: '45 Minutes',
+      price: 'From ₹800',
+      doctor: 'Any Available Dentist',
+    },
+    brighter: {
+      title: 'Enamel-Safe Laser Whitening',
+      desc: 'Lift years of coffee or tea staining up to 6 shades in one relaxing visit—paired with desensitizing hydroxyapatite mineral protection.',
+      duration: '60 Minutes',
+      price: 'From ₹6,500',
+      doctor: 'Dr. Het M. Shah',
+    },
+    straighter: {
+      title: 'Braces & Clear Aligner Therapy',
+      desc: 'Subtle removable aligners or ceramic/metal braces planned with a 3D digital scan—see a simulation of your future smile on your first visit.',
+      duration: '6–14 Months',
+      price: 'From ₹25,000 (0% EMI)',
+      doctor: 'Dr. Jigarsinh D. Solanki',
+    },
+    pain: {
+      title: 'Root Canal Treatment (Single-Sitting RCT)',
+      desc: 'Sudden toothache or deep cavity? We hold same-day emergency & pain-free single-sitting RCT slots so you get immediate relief today.',
+      duration: '45–60 Minutes',
+      price: 'From ₹3,500',
+      doctor: 'Any Available Dentist',
+    },
+  };
+
+  const goalButtons = document.querySelectorAll('[data-goal]');
+  const recTitle = document.getElementById('recTitle');
+  const recDesc = document.getElementById('recDesc');
+  const recDuration = document.getElementById('recDuration');
+  const recPrice = document.getElementById('recPrice');
+  const recBookLink = document.getElementById('recBookLink');
+
+  if (goalButtons.length && recTitle && recBookLink) {
+    goalButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-goal');
+        const rec = goalRecommendations[key];
+        if (!rec) return;
+
+        goalButtons.forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+
+        recTitle.textContent = rec.title;
+        recDesc.textContent = rec.desc;
+        recDuration.textContent = rec.duration;
+        recPrice.textContent = rec.price;
+        recBookLink.href =
+          'book.php?service=' +
+          encodeURIComponent(rec.title) +
+          '&doctor=' +
+          encodeURIComponent(rec.doctor);
+      });
+    });
+  }
+
+  // 4. FAQ Accordion
+  const faqTriggers = document.querySelectorAll('.faq-trigger');
+  faqTriggers.forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const item = trigger.closest('.faq-item');
+      const isOpen = item.classList.contains('is-open');
+      document.querySelectorAll('.faq-item.is-open').forEach((openItem) => {
+        openItem.classList.remove('is-open');
+        const t = openItem.querySelector('.faq-trigger');
+        if (t) t.setAttribute('aria-expanded', 'false');
+      });
+      if (!isOpen) {
+        item.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+
+  // 5. Default Minimum Date on Appointment Date Picker
+  const dateInput = document.getElementById('preferred_date');
+  if (dateInput && !dateInput.value) {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const yyyy = tomorrow.getFullYear();
+    const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+    const dd = String(tomorrow.getDate()).padStart(2, '0');
+    dateInput.value = `${yyyy}-${mm}-${dd}`;
+  }
+
+  // 6. Staff Portal: Build & Launch WhatsApp URL only in manual ('web' / 'desktop') modes
+  const waModeContainer = document.querySelector('[data-wa-mode]');
+  const activeWaMode = waModeContainer ? waModeContainer.getAttribute('data-wa-mode') : 'local_bridge';
+  const isBackgroundWaMode = ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio'].includes(activeWaMode);
+
+  const buildRowWhatsappUrl = (row) => {
+    if (!row) return '';
+    const phone = row.dataset.phone || '';
+    if (!phone) return '';
+
+    const dateVal = row.querySelector('.js-appt-date')?.value || '';
+    const timeVal = row.querySelector('.js-appt-time')?.value || '';
+    let formattedDate = dateVal;
+    if (dateVal) {
+      const parsed = new Date(`${dateVal}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        formattedDate = parsed.toLocaleDateString('en-US', {
+          weekday: 'long',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      }
+    }
+
+    const lines = [
+      `Hello ${row.dataset.patient || 'Patient'},`,
+      '',
+      `Your appointment at *${row.dataset.clinicName || "Dr. Ketan's Advanced Dental Clinic"}* is *CONFIRMED*!`,
+      '',
+      `Reference: ${row.dataset.ref || ''}`,
+      `Treatment: ${row.dataset.service || ''}`,
+      `Doctor: ${row.dataset.doctor || ''}`,
+      `Date: ${formattedDate}`,
+      `Time: ${timeVal}`,
+      '',
+      `Clinic Address: ${row.dataset.clinicAddress || ''}`,
+      `Need to reschedule? Call ${row.dataset.clinicPhone || ''}.`,
+      '',
+      'We look forward to seeing you!',
+    ];
+
+    const encoded = encodeURIComponent(lines.join('\n'));
+    if (activeWaMode === 'desktop') {
+      return `whatsapp://send?phone=${phone}&text=${encoded}`;
+    }
+    return `https://web.whatsapp.com/send?phone=${phone}&text=${encoded}`;
+  };
+
+  document.querySelectorAll('.js-appt-form').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+      if (isBackgroundWaMode) return; // Server sends in the background without opening WhatsApp
+
+      const submitter = e.submitter;
+      const isQuickConfirm = submitter && submitter.classList.contains('js-confirm-wa-btn');
+      const statusVal = form.querySelector('.js-appt-status')?.value;
+
+      if (isQuickConfirm || statusVal === 'Confirmed') {
+        const row = form.closest('[data-appt-row]');
+        const waUrl = buildRowWhatsappUrl(row);
+        if (waUrl) {
+          if (activeWaMode === 'desktop') {
+            window.location.href = waUrl;
+          } else {
+            window.open(waUrl, '_blank', 'noopener');
+          }
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll('.js-open-wa-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      const row = link.closest('[data-appt-row]');
+      const waUrl = buildRowWhatsappUrl(row);
+      if (waUrl) {
+        link.href = waUrl;
+      }
+    });
+  });
+
+  // 7. Live QR & Status Auto-Refresh inside WhatsApp Scanner panel
+  const waScannerPanel = document.getElementById('waScannerPanel');
+  const waLiveBox = document.getElementById('waLiveStatusBox');
+  const waTopBadge = document.getElementById('waTopBadge');
+  if (waScannerPanel && waLiveBox && activeWaMode === 'local_bridge') {
+    let pollTimer = null;
+    let pollingActive = false;
+    let refreshingQr = false;
+
+    const escWa = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const renderLoadingBox = (
+      title = 'Starting WhatsApp QR Scanner',
+      subtitle = 'Preparing WhatsApp Web link. This usually takes a few seconds.',
+      stepLabel = 'Preparing WhatsApp Web link'
+    ) => {
+      const existingTitle = document.getElementById('waLoadingTitle');
+      const existingSub = document.getElementById('waLoadingSubtitle');
+      const existingStep = document.getElementById('waLoadingStep');
+      if (existingTitle && existingSub && existingStep) {
+        existingTitle.textContent = title;
+        existingSub.textContent = subtitle;
+        existingStep.textContent = stepLabel;
+        return;
+      }
+      waLiveBox.innerHTML = `
+        <div style="width:240px; height:240px; border-radius:12px; background:#ffffff; border:1px dashed var(--border); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:1rem; color:var(--muted); font-size:0.88rem;">
+          <div class="wa-spinner" style="width:32px; height:32px; border:3px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.9s linear infinite; margin-bottom:0.75rem;"></div>
+          <strong>Loading QR Scanner...</strong>
+          <span id="waLoadingStep" style="margin-top:0.25rem; font-size:0.8rem;">${escWa(stepLabel)}</span>
+        </div>
+        <div style="flex:1; min-width:220px;">
+          <strong id="waLoadingTitle" style="display:block; margin-bottom:0.45rem;">${escWa(title)}</strong>
+          <p id="waLoadingSubtitle" style="margin:0 0 0.85rem; font-size:0.9rem; color:var(--muted);">${escWa(subtitle)}</p>
+          <button type="button" id="waRefreshQrBtn" class="btn btn-outline btn-sm">Generate Fresh QR</button>
+        </div>`;
+    };
+
+    const setTopBadge = (connected, phone = '') => {
+      const waSidebarBadge = document.getElementById('waSidebarBadge');
+      if (waTopBadge) {
+        if (connected) {
+          waTopBadge.style.background = '#e6f6ec';
+          waTopBadge.style.color = '#156e3a';
+          waTopBadge.textContent = `WhatsApp: Connected ${phone ? `(+${phone})` : '✓'}`;
+        } else {
+          waTopBadge.style.background = 'var(--warning-soft)';
+          waTopBadge.style.color = 'var(--warning)';
+          waTopBadge.textContent = 'WhatsApp: Scan QR to Connect';
+        }
+      }
+      if (waSidebarBadge) {
+        if (connected) {
+          waSidebarBadge.style.background = '#e6f6ec';
+          waSidebarBadge.style.color = '#156e3a';
+          waSidebarBadge.textContent = 'WhatsApp Connected';
+        } else {
+          waSidebarBadge.style.background = 'var(--warning-soft)';
+          waSidebarBadge.style.color = 'var(--warning)';
+          waSidebarBadge.textContent = 'WhatsApp: Scan QR';
+        }
+      }
+    };
+
+    const scheduleNextPoll = (delayMs = 1000) => {
+      if (!pollingActive) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(pollBridgeStatus, delayMs);
+    };
+
+    const startPolling = () => {
+      pollingActive = true;
+      scheduleNextPoll(150);
+    };
+
+    const stopPolling = () => {
+      pollingActive = false;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const triggerRefreshQr = async () => {
+      if (refreshingQr) return;
+      refreshingQr = true;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      renderLoadingBox(
+        'Generating Fresh QR Code...',
+        'Resetting WhatsApp session and loading a fresh QR code.',
+        'Starting fresh session...'
+      );
+      try {
+        await fetch('admin.php?wa_refresh=1', { cache: 'no-store' });
+      } catch (_) {
+        // ignore
+      } finally {
+        refreshingQr = false;
+        startPolling();
+      }
+    };
+
+    const triggerLogout = async () => {
+      if (refreshingQr) return;
+      refreshingQr = true;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      setTopBadge(false);
+      renderLoadingBox(
+        'Disconnecting Account...',
+        'Clearing session and preparing a fresh QR code.',
+        'Disconnecting...'
+      );
+      try {
+        await fetch('admin.php?wa_logout=1', { cache: 'no-store' });
+      } catch (_) {
+        // ignore
+      } finally {
+        refreshingQr = false;
+        startPolling();
+      }
+    };
+
+    waLiveBox.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'waRefreshQrBtn') {
+        triggerRefreshQr();
+      } else if (e.target && e.target.id === 'waLogoutBtn') {
+        triggerLogout();
+      }
+    });
+
+    const pollBridgeStatus = async () => {
+      if (!pollingActive || refreshingQr) return;
+      try {
+        const res = await fetch('admin.php?wa_status=1', { cache: 'no-store' });
+        if (!res.ok) {
+          scheduleNextPoll(1500);
+          return;
+        }
+        const data = await res.json();
+
+        if (data.status === 'ready') {
+          setTopBadge(true, data.phone || '');
+          waLiveBox.innerHTML = `
+            <div style="flex:1; min-width:240px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem;">
+              <div style="color:var(--success); font-weight:600;">
+                ✓ Clinic WhatsApp connected${data.phone ? ` (+${escWa(data.phone)})` : ''}. Appointment confirmations are sent automatically.
+              </div>
+              <button type="button" id="waLogoutBtn" class="btn btn-outline btn-sm">Disconnect / Switch Account</button>
+            </div>`;
+          stopPolling();
+          return;
+        }
+
+        setTopBadge(false);
+
+        if (data.startError) {
+          waLiveBox.innerHTML = `
+            <div style="flex:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
+              <span style="color:var(--danger); font-size:0.92rem;">${escWa(data.startError)}</span>
+              <button type="button" id="waRefreshQrBtn" class="btn btn-outline btn-sm">Retry Scanner</button>
+            </div>`;
+          scheduleNextPoll(3000);
+          return;
+        }
+
+        if (data.running && data.qrDataUrl) {
+          const existingImg = document.getElementById('waLiveQrImg');
+          if (existingImg) {
+            if (existingImg.src !== data.qrDataUrl) {
+              existingImg.src = data.qrDataUrl;
+            }
+          } else {
+            waLiveBox.innerHTML = `
+              <img id="waLiveQrImg" src="${escWa(data.qrDataUrl)}" alt="Scan WhatsApp QR Code" style="width:240px; height:240px; padding:12px; background:#ffffff; border:1px solid var(--border); border-radius:12px;" />
+              <div style="flex:1; min-width:220px;">
+                <strong style="display:block; margin-bottom:0.45rem;">Scan with WhatsApp → Linked Devices</strong>
+                <ol style="margin:0 0 0.85rem; padding-left:1.2rem; font-size:0.9rem; color:var(--muted); line-height:1.6;">
+                  <li>Open <strong>WhatsApp</strong> on your phone</li>
+                  <li>Tap <strong>Menu (⋮)</strong> or <strong>Settings</strong> → <strong>Linked Devices</strong></li>
+                  <li>Tap <strong>Link a Device</strong> and point your camera at this QR code</li>
+                </ol>
+                <button type="button" id="waRefreshQrBtn" class="btn btn-outline btn-sm">Refresh QR Code</button>
+              </div>`;
+          }
+          scheduleNextPoll(1500);
+          return;
+        }
+
+        if (data.status === 'error' || data.status === 'expired' || data.status === 'disconnected') {
+          const errText = data.lastError || 'WhatsApp QR session paused. Click Generate Fresh QR to try again.';
+          waLiveBox.innerHTML = `
+            <div style="flex:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.85rem;">
+              <div>
+                <strong style="display:block; color:var(--danger); margin-bottom:0.25rem;">Could not load QR Code</strong>
+                <span style="color:var(--muted); font-size:0.9rem;">${escWa(errText)}</span>
+              </div>
+              <button type="button" id="waRefreshQrBtn" class="btn btn-primary btn-sm">Generate Fresh QR</button>
+            </div>`;
+          scheduleNextPoll(2500);
+          return;
+        }
+
+        const secs = Number(data.initializingSeconds || 0);
+        const stepText = data.detail || (data.starting ? 'Starting WhatsApp service...' : 'Preparing WhatsApp Web link');
+        const subText = secs >= 15
+          ? `${stepText} (${secs}s elapsed) — if this stays stuck, click Generate Fresh QR.`
+          : `${stepText}${secs > 0 ? ` (${secs}s)` : ''}`;
+        renderLoadingBox('Generating Fresh QR Code...', subText, stepText);
+        scheduleNextPoll(600);
+      } catch (_) {
+        scheduleNextPoll(1200);
+      }
+    };
+
+    if (!document.getElementById('waLogoutBtn')) {
+      startPolling();
+    }
+  }
+
+  // 8. Digital Prescription PDF Composer Modal
+  const rxModal = document.getElementById('rxModal');
+  const rxCategories = window.LUMINA_RX_CATEGORIES || {};
+  const savedRxMap = window.LUMINA_SAVED_RX || {};
+
+  if (rxModal) {
+    const rxRefInput = document.getElementById('rxRefInput');
+    const rxSubtitle = document.getElementById('rxPatientSubtitle');
+    const rxCategorySelect = document.getElementById('rxCategorySelect');
+    const rxDoctorInput = document.getElementById('rxDoctorInput');
+    const rxToothNotes = document.getElementById('rxToothNotes');
+    const rxFollowUpDate = document.getElementById('rxFollowUpDate');
+    const rxInstructions = document.getElementById('rxInstructions');
+    const rxMedList = document.getElementById('rxMedicinesList');
+    const rxMarkCompleted = document.getElementById('rxMarkCompleted');
+    const rxCloseBtn = document.getElementById('rxCloseBtn');
+    const rxAddMedBtn = document.getElementById('rxAddMedBtn');
+    let nextMedIdx = 0;
+
+    const escapeAttr = (val) =>
+      String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const createMedRow = (med = {}) => {
+      const idx = nextMedIdx++;
+      const checked = med.selected !== false ? 'checked' : '';
+      const row = document.createElement('div');
+      row.className = 'rx-med-row';
+      row.innerHTML = `
+        <input type="checkbox" name="med_selected[${idx}]" value="1" ${checked} title="Include medicine in PDF" />
+        <input type="text" name="med_name[${idx}]" class="form-control" value="${escapeAttr(med.name)}" placeholder="Medicine name & strength" />
+        <input type="text" name="med_dosage[${idx}]" class="form-control rx-field-extra" value="${escapeAttr(med.dosage || '1 Tablet')}" placeholder="Dosage" />
+        <input type="text" name="med_timing[${idx}]" class="form-control rx-field-extra" value="${escapeAttr(med.timing || 'Morning & Night (After Meal)')}" placeholder="Timing" />
+        <input type="text" name="med_duration[${idx}]" class="form-control rx-field-extra" value="${escapeAttr(med.duration || '5 Days')}" placeholder="Duration" />
+        <input type="text" name="med_notes[${idx}]" class="form-control rx-field-extra" value="${escapeAttr(med.notes)}" placeholder="Note (e.g. After food)" />
+        <button type="button" class="rx-remove-btn" title="Remove row">×</button>
+      `;
+      row.querySelector('.rx-remove-btn').addEventListener('click', () => {
+        row.remove();
+      });
+      rxMedList.appendChild(row);
+    };
+
+    const loadCategoryMedicines = (catId, overrideMeds = null, overrideAdvice = null) => {
+      const cat = rxCategories[catId] || Object.values(rxCategories)[0];
+      if (!cat) return;
+      rxMedList.innerHTML = '';
+      nextMedIdx = 0;
+      const meds = Array.isArray(overrideMeds) ? overrideMeds : (cat.medicines || []);
+      meds.forEach((m) => createMedRow(m));
+      rxInstructions.value = overrideAdvice !== null ? overrideAdvice : (cat.care_advice || '');
+    };
+
+    const getTodayIsoDate = () => {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
+    const openRxModalForRow = (row) => {
+      if (!row) return;
+      const ref = row.dataset.ref || '';
+      const patient = row.dataset.patient || 'Patient';
+      const phone = row.dataset.phone ? `+${row.dataset.phone}` : 'No phone';
+      const service = row.dataset.service || '';
+      const existing = savedRxMap[ref] || null;
+      const defaultDoctor = 'Dr.Ketan Chudhari';
+
+      rxRefInput.value = ref;
+      rxSubtitle.textContent = `Patient: ${patient} · WhatsApp: ${phone} · Ref: ${ref} · Visit: ${service}`;
+      rxDoctorInput.value = (existing && existing.doctor && existing.doctor !== 'Any Available Dentist')
+        ? existing.doctor
+        : defaultDoctor;
+      rxToothNotes.value = (existing && existing.tooth_notes) ? existing.tooth_notes : '';
+      rxFollowUpDate.value = (existing && existing.follow_up_date) ? existing.follow_up_date : getTodayIsoDate();
+      rxMarkCompleted.checked = true;
+
+      const catId = (existing && existing.category_id && rxCategories[existing.category_id])
+        ? existing.category_id
+        : (row.dataset.defaultCat && rxCategories[row.dataset.defaultCat] ? row.dataset.defaultCat : 'root_canal');
+      rxCategorySelect.value = catId;
+
+      if (existing && Array.isArray(existing.medicines) && existing.medicines.length > 0) {
+        const savedWithSelected = existing.medicines.map((m) => ({ ...m, selected: true }));
+        loadCategoryMedicines(catId, savedWithSelected, existing.instructions || '');
+      } else {
+        loadCategoryMedicines(catId);
+      }
+
+      rxModal.removeAttribute('hidden');
+      rxModal.hidden = false;
+      rxModal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    };
+
+    const closeRxModal = () => {
+      rxModal.setAttribute('hidden', '');
+      rxModal.hidden = true;
+      rxModal.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+
+    rxCategorySelect.addEventListener('change', () => {
+      loadCategoryMedicines(rxCategorySelect.value);
+    });
+
+    rxAddMedBtn.addEventListener('click', () => {
+      createMedRow({ selected: true, name: '', dosage: '1 Tablet', timing: 'Morning & Night (After Meal)', duration: '5 Days', notes: '' });
+    });
+
+    rxCloseBtn.addEventListener('click', closeRxModal);
+    rxModal.addEventListener('click', (e) => {
+      if (e.target === rxModal) closeRxModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !rxModal.hasAttribute('hidden')) closeRxModal();
+    });
+
+    document.addEventListener('click', (e) => {
+      const openRowBtn = e.target.closest('.js-open-rx-modal');
+      if (openRowBtn) {
+        e.preventDefault();
+        openRxModalForRow(openRowBtn.closest('[data-appt-row]'));
+        return;
+      }
+
+      const openRefBtn = e.target.closest('.js-open-rx-by-ref');
+      if (openRefBtn) {
+        e.preventDefault();
+        const ref = openRefBtn.getAttribute('data-ref') || '';
+        const rows = document.querySelectorAll('[data-appt-row]');
+        const match = Array.from(rows).find((r) => r.dataset.ref === ref);
+        if (match) openRxModalForRow(match);
+      }
+    });
+  }
+
+  // 8b. Edit Treatment Category & Preset Medicines Modal
+  const catEditModal = document.getElementById('catEditModal');
+  if (catEditModal) {
+    const catIdInput = document.getElementById('catEditIdInput');
+    const catNameInput = document.getElementById('catEditNameInput');
+    const catAdviceInput = document.getElementById('catEditAdviceInput');
+    const catSubtitle = document.getElementById('catEditSubtitle');
+    const catMedList = document.getElementById('catMedicinesList');
+    const catAddMedBtn = document.getElementById('catAddMedBtn');
+    const catCloseBtn = document.getElementById('catEditCloseBtn');
+    const catCancelBtn = document.getElementById('catEditCancelBtn');
+    let nextCatMedIdx = 0;
+
+    const escapeCatAttr = (val) =>
+      String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const createCatMedRow = (med = {}) => {
+      const idx = nextCatMedIdx++;
+      const checked = med.selected !== false ? 'checked' : '';
+      const row = document.createElement('div');
+      row.className = 'rx-med-row';
+      row.innerHTML = `
+        <input type="checkbox" name="cat_med_selected[${idx}]" value="1" ${checked} title="Pre-select by default in Rx PDF" />
+        <input type="text" name="cat_med_name[${idx}]" class="form-control" value="${escapeCatAttr(med.name)}" placeholder="Medicine name & strength" required />
+        <input type="text" name="cat_med_dosage[${idx}]" class="form-control rx-field-extra" value="${escapeCatAttr(med.dosage || '1 Tablet')}" placeholder="Dosage" />
+        <input type="text" name="cat_med_timing[${idx}]" class="form-control rx-field-extra" value="${escapeCatAttr(med.timing || 'Morning & Night (After Meal)')}" placeholder="Timing" />
+        <input type="text" name="cat_med_duration[${idx}]" class="form-control rx-field-extra" value="${escapeCatAttr(med.duration || '5 Days')}" placeholder="Duration" />
+        <input type="text" name="cat_med_notes[${idx}]" class="form-control rx-field-extra" value="${escapeCatAttr(med.notes)}" placeholder="Note" />
+        <button type="button" class="rx-remove-btn" title="Remove medicine">×</button>
+      `;
+      row.querySelector('.rx-remove-btn').addEventListener('click', () => {
+        row.remove();
+      });
+      catMedList.appendChild(row);
+    };
+
+    const openCatEditModal = (catId) => {
+      const cat = rxCategories[catId];
+      if (!cat) return;
+      catIdInput.value = cat.id || catId;
+      catNameInput.value = cat.name || '';
+      catAdviceInput.value = cat.care_advice || '';
+      catSubtitle.textContent = `Editing preset medicines & post-care instructions for "${cat.name || catId}"`;
+
+      catMedList.innerHTML = '';
+      nextCatMedIdx = 0;
+      const meds = Array.isArray(cat.medicines) ? cat.medicines : [];
+      if (meds.length > 0) {
+        meds.forEach((m) => createCatMedRow(m));
+      } else {
+        createCatMedRow({ selected: true });
+      }
+
+      catEditModal.removeAttribute('hidden');
+      catEditModal.hidden = false;
+      catEditModal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    };
+
+    const closeCatEditModal = () => {
+      catEditModal.setAttribute('hidden', '');
+      catEditModal.hidden = true;
+      catEditModal.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+
+    if (catAddMedBtn) {
+      catAddMedBtn.addEventListener('click', () => {
+        createCatMedRow({ selected: true, name: '', dosage: '1 Tablet', timing: 'Morning & Night (After Meal)', duration: '5 Days', notes: '' });
+      });
+    }
+    if (catCloseBtn) catCloseBtn.addEventListener('click', closeCatEditModal);
+    if (catCancelBtn) catCancelBtn.addEventListener('click', closeCatEditModal);
+    catEditModal.addEventListener('click', (e) => {
+      if (e.target === catEditModal) closeCatEditModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !catEditModal.hasAttribute('hidden')) closeCatEditModal();
+    });
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.js-edit-category-btn');
+      if (btn) {
+        e.preventDefault();
+        openCatEditModal(btn.getAttribute('data-cat-id') || '');
+      }
+    });
+  }
+
+  // 9. Admin Portal: Status Filter Pills & Live Search
+  const filterWrap = document.getElementById('adminStatusFilters');
+  const searchInput = document.getElementById('adminApptSearch');
+  if (filterWrap || searchInput) {
+    let activeStatus = (filterWrap && filterWrap.getAttribute('data-initial-filter')) || 'all';
+    const applyApptFilters = () => {
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      document.querySelectorAll('[data-appt-row]').forEach((row) => {
+        const st = (row.dataset.status || '').trim();
+        const matchStatus = activeStatus === 'all' || st === activeStatus;
+        const text = row.textContent.toLowerCase();
+        const matchSearch = !q || text.includes(q);
+        row.style.display = (matchStatus && matchSearch) ? '' : 'none';
+      });
+    };
+
+    if (filterWrap) {
+      filterWrap.querySelectorAll('[data-status-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeStatus = btn.getAttribute('data-status-filter') || 'all';
+          filterWrap.querySelectorAll('.admin-filter-pill').forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          applyApptFilters();
+        });
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyApptFilters);
+    }
+
+    applyApptFilters();
+  }
+
+  // 10. Admin Portal: Active Sidebar Link Highlight
+  const sidebarNav = document.getElementById('adminSidebarNav');
+  if (sidebarNav) {
+    const navLinks = sidebarNav.querySelectorAll('.admin-nav-link');
+    navLinks.forEach((link) => {
+      link.addEventListener('click', () => {
+        if (!link.getAttribute('href')?.startsWith('#')) return;
+        navLinks.forEach((l) => l.classList.remove('is-active'));
+        link.classList.add('is-active');
+      });
+    });
+  }
+
+  // 11. Admin Portal: Live Auto-Refresh for Patient Feedback & Ratings
+  const feedbackPanelBody = document.getElementById('feedbackPanelBody');
+  if (feedbackPanelBody) {
+    const feedbackNavCount = document.getElementById('feedbackNavCount');
+    const feedbackPanelCount = document.getElementById('feedbackPanelCount');
+    const feedbackAvgTag = document.getElementById('feedbackAvgTag');
+    let lastFeedbackSig = '';
+
+    const escHtml = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const pollFeedback = async () => {
+      try {
+        const res = await fetch('admin.php?wa_feedback=1', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        const sig = `${items.length}:${items[0] ? items[0].id : ''}`;
+        if (sig === lastFeedbackSig) return;
+        lastFeedbackSig = sig;
+
+        if (feedbackNavCount) feedbackNavCount.textContent = String(data.count || 0);
+        if (feedbackPanelCount) feedbackPanelCount.textContent = String(data.count || 0);
+        if (feedbackAvgTag) {
+          if (items.length > 0) {
+            feedbackAvgTag.style.display = '';
+            feedbackAvgTag.textContent = `★ ${data.avg} / 5`;
+          } else {
+            feedbackAvgTag.style.display = 'none';
+          }
+        }
+
+        if (items.length === 0) {
+          feedbackPanelBody.innerHTML = '<div style="text-align:center; padding:2.25rem; color:var(--muted);">No patient feedback received yet.</div>';
+          return;
+        }
+
+        feedbackPanelBody.innerHTML = `
+          <div class="admin-inquiries-grid">
+            ${items
+              .map((fb) => {
+                const r = Math.max(1, Math.min(5, Number(fb.rating) || 5));
+                const stars = '★'.repeat(r) + '☆'.repeat(5 - r);
+                const meta = [fb.reference_code, fb.category_name].filter(Boolean).map(escHtml).join(' · ');
+                const commentHtml = fb.comment ? `<p>${escHtml(fb.comment)}</p>` : '';
+                const apptLinkHtml = fb.reference_code
+                  ? `<a href="admin.php?page=appointments&q=${encodeURIComponent(fb.reference_code)}" class="btn btn-outline btn-sm">Open Appointment →</a>`
+                  : '';
+                return `
+                  <article class="admin-inquiry-card">
+                    <div class="admin-inquiry-top">
+                      <div>
+                        <strong>${escHtml(fb.patient_name || 'Patient')}</strong><br />
+                        <small style="color:var(--muted);">${meta}</small>
+                      </div>
+                      <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
+                        <span class="tag" style="background:var(--gold-soft); color:var(--warning);">${stars} (${r}/5)</span>
+                        <form method="POST" action="admin.php" style="display:inline;" onsubmit="return confirm('Delete this rating/review? It will also be removed from the homepage.');">
+                          <input type="hidden" name="action" value="delete_feedback" />
+                          <input type="hidden" name="return_page" value="feedback" />
+                          <input type="hidden" name="feedback_id" value="${escHtml(fb.id || '')}" />
+                          <button type="submit" class="btn btn-sm" style="background:var(--danger-soft); color:var(--danger); border:1px solid #ecc2c2; padding:0.25rem 0.65rem; font-size:0.76rem; border-radius:999px;" title="Delete rating and review">
+                            Delete
+                          </button>
+                        </form>
+                      </div>
+                    </div>
+                    ${commentHtml}
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.75rem;">
+                      <small style="color:var(--muted);">Via WhatsApp · ${escHtml(fb.created_at || '')}</small>
+                      ${apptLinkHtml}
+                    </div>
+                  </article>`;
+              })
+              .join('')}
+          </div>`;
+      } catch (_) {
+        // Ignore transient polling errors
+      }
+    };
+
+    setInterval(pollFeedback, 5000);
+  }
+});

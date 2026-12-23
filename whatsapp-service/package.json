@@ -1,0 +1,13 @@
+{
+  "name": "lumina-whatsapp-service",
+  "version": "1.0.0",
+  "description": "Local background WhatsApp sender for Lumina Dental Studio",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.26.0"
+  }
+}

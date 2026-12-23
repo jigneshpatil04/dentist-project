@@ -1,0 +1,14 @@
+{
+    "name": "dr-ketan-dental/clinic-website",
+    "description": "Dr. Ketan's Advanced Dental Clinic web application with appointment booking, digital Rx PDFs, and WhatsApp integration.",
+    "type": "project",
+    "require": {
+        "php": "^8.1",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*"
+    },
+    "suggest": {
+        "ext-pdo_mysql": "Optional MySQL database storage (falls back to JSON storage in data/ automatically)"
+    }
+}

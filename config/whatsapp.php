@@ -1,0 +1,912 @@
+<?php
+/**
+ * Lumina Dental Studio - WhatsApp Confirmation & Messaging Helper
+ * Supports direct WhatsApp Web / Desktop launch and automatic server-side API sending
+ * (UltraMsg, Meta WhatsApp Cloud API, and Twilio).
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/storage.php';
+
+define('WHATSAPP_SETTINGS_FILE', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'whatsapp-settings.json');
+
+function get_default_whatsapp_settings(): array
+{
+    return [
+        'mode' => 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'country_code' => '91',
+        'bridge_url' => 'http://127.0.0.1:3001',
+        'ultramsg_instance' => '',
+        'ultramsg_token' => '',
+        'meta_phone_number_id' => '',
+        'meta_access_token' => '',
+        'meta_verify_token' => 'lumina_wa_verify_2026',
+        'twilio_sid' => '',
+        'twilio_token' => '',
+        'twilio_from' => '',
+    ];
+}
+
+function get_whatsapp_settings(): array
+{
+    $defaults = get_default_whatsapp_settings();
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $row = $pdo->query('SELECT settings_json FROM whatsapp_settings WHERE id = 1 LIMIT 1')->fetch();
+            if ($row && !empty($row['settings_json'])) {
+                $decoded = json_decode((string) $row['settings_json'], true);
+                if (is_array($decoded)) {
+                    return array_merge($defaults, $decoded);
+                }
+            } elseif (file_exists(WHATSAPP_SETTINGS_FILE)) {
+                $rawFile = file_get_contents(WHATSAPP_SETTINGS_FILE);
+                $decodedFile = is_string($rawFile) ? json_decode($rawFile, true) : null;
+                if (is_array($decodedFile)) {
+                    $merged = array_merge($defaults, $decodedFile);
+                    $ins = $pdo->prepare(
+                        'INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)
+                         ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)'
+                    );
+                    $ins->execute([':json' => json_encode($merged, JSON_UNESCAPED_UNICODE) ?: '{}']);
+                    return $merged;
+                }
+            }
+        } catch (Throwable $e) {
+            // Fall through to JSON file
+        }
+    }
+
+    if (!file_exists(WHATSAPP_SETTINGS_FILE)) {
+        return $defaults;
+    }
+    $raw = file_get_contents(WHATSAPP_SETTINGS_FILE);
+    if ($raw === false || trim($raw) === '') {
+        return $defaults;
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        return $defaults;
+    }
+    return array_merge($defaults, $decoded);
+}
+
+function save_whatsapp_settings(array $input): bool
+{
+    $dir = dirname(WHATSAPP_SETTINGS_FILE);
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+
+    $allowedModes = ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio', 'web', 'desktop'];
+    $mode = in_array($input['mode'] ?? 'local_bridge', $allowedModes, true) ? $input['mode'] : 'local_bridge';
+    $cc = preg_replace('/\D+/', '', (string) ($input['country_code'] ?? '91')) ?? '91';
+    $bridgeUrl = rtrim(trim((string) ($input['bridge_url'] ?? 'http://127.0.0.1:3001')), '/');
+
+    $clean = [
+        'mode' => $mode,
+        'country_code' => $cc !== '' ? $cc : '91',
+        'bridge_url' => $bridgeUrl !== '' ? $bridgeUrl : 'http://127.0.0.1:3001',
+        'ultramsg_instance' => trim((string) ($input['ultramsg_instance'] ?? '')),
+        'ultramsg_token' => trim((string) ($input['ultramsg_token'] ?? '')),
+        'meta_phone_number_id' => trim((string) ($input['meta_phone_number_id'] ?? '')),
+        'meta_access_token' => trim((string) ($input['meta_access_token'] ?? '')),
+        'meta_verify_token' => trim((string) ($input['meta_verify_token'] ?? 'lumina_wa_verify_2026')) ?: 'lumina_wa_verify_2026',
+        'twilio_sid' => trim((string) ($input['twilio_sid'] ?? '')),
+        'twilio_token' => trim((string) ($input['twilio_token'] ?? '')),
+        'twilio_from' => trim((string) ($input['twilio_from'] ?? '')),
+    ];
+
+    $dbSaved = false;
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)
+                 ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)'
+            );
+            $stmt->execute([':json' => json_encode($clean, JSON_UNESCAPED_UNICODE) ?: '{}']);
+            $dbSaved = true;
+        } catch (Throwable $e) {
+            $dbSaved = false;
+        }
+    }
+
+    $json = json_encode($clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    $jsonSaved = file_put_contents(WHATSAPP_SETTINGS_FILE, $json, LOCK_EX) !== false;
+    return $dbSaved || $jsonSaved;
+}
+
+/**
+ * Normalizes a patient phone number into digits suitable for WhatsApp.
+ * Example: "09322159403" with default country code "91" -> "919322159403".
+ */
+function format_whatsapp_phone(string $rawPhone, string $defaultCountryCode = '91'): string
+{
+    $digits = preg_replace('/\D+/', '', $rawPhone) ?? '';
+    $digits = ltrim($digits, '0');
+    $country = preg_replace('/\D+/', '', $defaultCountryCode) ?? '91';
+
+    if ($digits === '') {
+        return '';
+    }
+
+    if (strlen($digits) === 10 && $country !== '') {
+        return $country . $digits;
+    }
+
+    return $digits;
+}
+
+/**
+ * Formats the confirmation message including the appointment date and time.
+ */
+function build_confirmation_whatsapp_message(array $appointment, array $clinic): string
+{
+    $patient = trim((string) ($appointment['patient_name'] ?? 'Patient'));
+    $ref = trim((string) ($appointment['reference_code'] ?? ''));
+    $service = trim((string) ($appointment['service'] ?? 'Dental Appointment'));
+    $doctor = trim((string) ($appointment['doctor'] ?? 'Dentist'));
+    $rawDate = trim((string) ($appointment['preferred_date'] ?? ''));
+    $time = trim((string) ($appointment['preferred_time'] ?? ''));
+
+    $formattedDate = $rawDate;
+    if ($rawDate !== '' && strtotime($rawDate) !== false) {
+        $formattedDate = date('l, M j, Y', strtotime($rawDate));
+    }
+
+    return implode("\n", [
+        "Hello {$patient},",
+        '',
+        "Your appointment at *{$clinic['name']}* is *CONFIRMED*!",
+        '',
+        "Reference: {$ref}",
+        "Treatment: {$service}",
+        "Doctor: {$doctor}",
+        "Date: {$formattedDate}",
+        "Time: {$time}",
+        '',
+        "Clinic Address: {$clinic['address']}, {$clinic['city_state']}",
+        "Need to reschedule? Call {$clinic['phone']}.",
+        '',
+        'We look forward to seeing you!',
+    ]);
+}
+
+/**
+ * Builds a direct WhatsApp URL ('web', 'desktop', or 'wame').
+ */
+function build_appointment_whatsapp_url(
+    array $appointment,
+    array $clinic,
+    string $defaultCountryCode = '91',
+    string $mode = 'web'
+): string {
+    $phone = format_whatsapp_phone((string) ($appointment['phone'] ?? ''), $defaultCountryCode);
+    if ($phone === '') {
+        return '';
+    }
+    $encoded = rawurlencode(build_confirmation_whatsapp_message($appointment, $clinic));
+
+    if ($mode === 'desktop') {
+        return "whatsapp://send?phone={$phone}&text={$encoded}";
+    }
+    if ($mode === 'wame') {
+        return "https://wa.me/{$phone}?text={$encoded}";
+    }
+    return "https://web.whatsapp.com/send?phone={$phone}&text={$encoded}";
+}
+
+function is_whatsapp_api_mode(string $mode): bool
+{
+    return in_array($mode, ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio'], true);
+}
+
+/**
+ * Resolves the WhatsApp bridge URL cleanly for both host (XAMPP) and Docker containers.
+ */
+function resolve_local_bridge_url(string $bridgeUrl = 'http://127.0.0.1:3001'): string
+{
+    $clean = rtrim(trim($bridgeUrl), '/');
+    if ($clean === '') {
+        $clean = 'http://127.0.0.1:3001';
+    }
+
+    $envBridge = getenv('LUMINA_WA_BRIDGE_URL');
+    $parsed = parse_url($clean);
+    $host = strtolower((string) ($parsed['host'] ?? ''));
+
+    if (is_string($envBridge) && trim($envBridge) !== '' && in_array($host, ['127.0.0.1', 'localhost', ''], true)) {
+        return rtrim(trim($envBridge), '/');
+    }
+
+    if (is_file('/.dockerenv') && in_array($host, ['127.0.0.1', 'localhost'], true)) {
+        return preg_replace('#^(https?://)(?:127\.0\.0\.1|localhost)(?=[:/]|$)#i', '$1host.docker.internal', $clean) ?: $clean;
+    }
+
+    return $clean;
+}
+
+/**
+ * Queries the local Node.js WhatsApp background service status.
+ */
+function get_local_bridge_status(string $bridgeUrl = 'http://127.0.0.1:3001'): array
+{
+    $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    if (!function_exists('curl_init')) {
+        return ['running' => false, 'status' => 'no_curl', 'qrDataUrl' => '', 'phone' => '', 'lastError' => 'PHP cURL disabled'];
+    }
+
+    $ch = curl_init(rtrim($bridgeUrl, '/') . '/status');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 2,
+        CURLOPT_CONNECTTIMEOUT => 1,
+    ]);
+    $resp = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($err !== '' || $code !== 200 || !is_string($resp)) {
+        return ['running' => false, 'status' => 'offline', 'qrDataUrl' => '', 'phone' => '', 'lastError' => $err ?: 'Service offline'];
+    }
+
+    $data = json_decode($resp, true);
+    if (!is_array($data)) {
+        return ['running' => false, 'status' => 'offline', 'qrDataUrl' => '', 'phone' => '', 'lastError' => 'Invalid response'];
+    }
+
+    return [
+        'running' => true,
+        'status' => (string) ($data['status'] ?? 'initializing'),
+        'detail' => (string) ($data['detail'] ?? ''),
+        'qrDataUrl' => (string) ($data['qrDataUrl'] ?? ''),
+        'qrAgeSeconds' => (int) ($data['qrAgeSeconds'] ?? 0),
+        'initializingSeconds' => (int) ($data['initializingSeconds'] ?? 0),
+        'phone' => (string) ($data['phone'] ?? ''),
+        'lastError' => (string) ($data['lastError'] ?? ''),
+        'supportsPdf' => !empty($data['supportsPdf']),
+        'version' => (int) ($data['version'] ?? 1),
+    ];
+}
+
+function refresh_local_bridge_qr(string $bridgeUrl = 'http://127.0.0.1:3001', bool $resetAuth = true): array
+{
+    $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    $payload = json_encode(['resetAuth' => $resetAuth]);
+    [$code, $resp, $err] = whatsapp_http_post($bridgeUrl . '/refresh-qr', $payload, ['Content-Type: application/json']);
+    if ($err !== '' || $code !== 200) {
+        return ['ok' => false, 'detail' => $err ?: "HTTP {$code}"];
+    }
+    return ['ok' => true];
+}
+
+function logout_local_bridge(string $bridgeUrl = 'http://127.0.0.1:3001'): array
+{
+    $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    [$code, $resp, $err] = whatsapp_http_post($bridgeUrl . '/logout', '{}', ['Content-Type: application/json']);
+    if ($err !== '' || $code !== 200) {
+        return ['ok' => false, 'detail' => $err ?: "HTTP {$code}"];
+    }
+    return ['ok' => true];
+}
+
+function find_node_executable(): string
+{
+    $candidates = [
+        'C:\\Program Files\\nodejs\\node.exe',
+        'C:\\Program Files (x86)\\nodejs\\node.exe',
+    ];
+    foreach ($candidates as $path) {
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+        $found = @shell_exec('where node 2>NUL');
+        if (is_string($found) && trim($found) !== '') {
+            $first = trim(strtok($found, "\r\n"));
+            if ($first !== '' && is_file($first)) {
+                return $first;
+            }
+        }
+    } else {
+        $found = @shell_exec('command -v node 2>/dev/null');
+        if (is_string($found) && trim($found) !== '') {
+            return trim($found);
+        }
+    }
+    return '';
+}
+
+/**
+ * Stops an outdated WhatsApp bridge process when it lacks PDF/auto-recovery support.
+ */
+function stop_stale_local_bridge(string $bridgeUrl = 'http://127.0.0.1:3001'): void
+{
+    $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    whatsapp_http_post($bridgeUrl . '/shutdown', '{}', ['Content-Type: application/json']);
+    if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+        @exec('wmic process where "name=\'node.exe\' and commandline like \'%whatsapp-service%\'" call terminate >NUL 2>&1');
+        @exec('powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like \'*whatsapp-service*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >NUL 2>&1');
+    } else {
+        @exec('pkill -f "whatsapp-service/server.js" >/dev/null 2>&1');
+    }
+    usleep(800000);
+}
+
+/**
+ * Ensures the local WhatsApp QR scanner service is running, starting it in the background if needed.
+ */
+function ensure_local_bridge_running(string $bridgeUrl = 'http://127.0.0.1:3001'): array
+{
+    $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    $status = get_local_bridge_status($bridgeUrl);
+    if ($status['running']) {
+        if (!empty($status['supportsPdf']) && (int) ($status['version'] ?? 1) >= 8) {
+            return $status;
+        }
+        // An older server.js instance is holding port 3001
+        stop_stale_local_bridge($bridgeUrl);
+        $status = get_local_bridge_status($bridgeUrl);
+        if ($status['running']) {
+            if (!empty($status['supportsPdf']) && (int) ($status['version'] ?? 1) >= 8) {
+                return $status;
+            }
+            $status['staleService'] = true;
+            return $status;
+        }
+    }
+
+    $serviceDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service';
+    $serverScript = $serviceDir . DIRECTORY_SEPARATOR . 'server.js';
+    $nodeBin = find_node_executable();
+
+    if ($nodeBin === '' || !is_file($serverScript)) {
+        $status['startError'] = 'Node.js or whatsapp-service/server.js was not found.';
+        return $status;
+    }
+
+    $lockFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'whatsapp-bridge-start.lock';
+    $recentlyStarted = is_file($lockFile) && (time() - (int) @filemtime($lockFile)) < 10;
+
+    if (!$recentlyStarted) {
+        $dataDir = dirname($lockFile);
+        if (!is_dir($dataDir)) {
+            @mkdir($dataDir, 0775, true);
+        }
+        @file_put_contents($lockFile, (string) time());
+
+        if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+            $launched = false;
+            if (class_exists('COM')) {
+                try {
+                    $shell = new COM('WScript.Shell');
+                    $cmd = 'cmd /c ""' . $nodeBin . '" "' . $serverScript . '" > NUL 2>&1 < NUL"';
+                    $shell->Run($cmd, 0, false);
+                    $launched = true;
+                } catch (Throwable $e) {
+                    $launched = false;
+                }
+            }
+            if (!$launched) {
+                $psRaw = sprintf(
+                    "Start-Process -FilePath '%s' -ArgumentList '\"%s\"' -WorkingDirectory '%s' -WindowStyle Hidden",
+                    str_replace("'", "''", $nodeBin),
+                    str_replace("'", "''", $serverScript),
+                    str_replace("'", "''", $serviceDir)
+                );
+                $utf16 = function_exists('mb_convert_encoding')
+                    ? mb_convert_encoding($psRaw, 'UTF-16LE', 'UTF-8')
+                    : (function_exists('iconv') ? @iconv('UTF-8', 'UTF-16LE', $psRaw) : false);
+                if (is_string($utf16) && $utf16 !== '') {
+                    @exec('powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' . base64_encode($utf16) . ' >NUL 2>&1');
+                    $launched = true;
+                }
+            }
+            if (!$launched) {
+                $cmd = 'start "" /B "' . $nodeBin . '" "' . $serverScript . '" > NUL 2>&1 < NUL';
+                $handle = @popen($cmd, 'r');
+                if (is_resource($handle)) {
+                    @pclose($handle);
+                }
+            }
+        } else {
+            $logFile = $serviceDir . DIRECTORY_SEPARATOR . 'service.log';
+            $cmd = 'nohup ' . escapeshellarg($nodeBin) . ' ' . escapeshellarg($serverScript)
+                . ' >> ' . escapeshellarg($logFile) . ' 2>&1 </dev/null &';
+            @exec($cmd);
+        }
+
+        // Brief wait right after launching to catch fast HTTP bind without blocking subsequent polls
+        for ($i = 0; $i < 2; $i++) {
+            usleep(350000);
+            $status = get_local_bridge_status($bridgeUrl);
+            if ($status['running']) {
+                return $status;
+            }
+        }
+    }
+
+    $status['starting'] = true;
+    $status['detail'] = 'Starting WhatsApp background service...';
+    return $status;
+}
+
+/**
+ * Performs an HTTP POST request using cURL and returns [httpCode, body, error].
+ */
+function whatsapp_http_post(string $url, $body, array $headers = [], ?string $basicAuth = null): array
+{
+    if (!function_exists('curl_init')) {
+        return [0, '', 'PHP cURL extension is not enabled.'];
+    }
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_HTTPHEADER => $headers,
+    ]);
+    if ($basicAuth !== null) {
+        curl_setopt($ch, CURLOPT_USERPWD, $basicAuth);
+    }
+
+    $response = curl_exec($ch);
+    $curlErr = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    return [$httpCode, is_string($response) ? $response : '', $curlErr];
+}
+
+/**
+ * Automatically sends a WhatsApp message via the configured API provider.
+ * Returns ['ok' => bool, 'provider' => string, 'detail' => string].
+ */
+function send_whatsapp_via_api(string $formattedPhone, string $message, array $settings): array
+{
+    $mode = $settings['mode'] ?? 'web';
+    if ($formattedPhone === '') {
+        return ['ok' => false, 'provider' => $mode, 'detail' => 'Patient phone number is empty or invalid.'];
+    }
+
+    if ($mode === 'local_bridge') {
+        $bridgeUrl = resolve_local_bridge_url((string) ($settings['bridge_url'] ?? 'http://127.0.0.1:3001'));
+        $bridgeStatus = ensure_local_bridge_running($bridgeUrl);
+        $payload = json_encode([
+            'phone' => $formattedPhone,
+            'message' => $message,
+        ]);
+        [$code, $resp, $err] = whatsapp_http_post($bridgeUrl . '/send', $payload, ['Content-Type: application/json']);
+        if ($err !== '') {
+            $detail = empty($bridgeStatus['running']) && is_file('/.dockerenv')
+                ? "WhatsApp background service is not reachable from Docker ({$bridgeUrl}). Start whatsapp-service on your PC (run whatsapp-service\\start-whatsapp.bat) and try again."
+                : 'WhatsApp account is not connected yet. Scan the QR code in the Staff Portal to connect.';
+            return [
+                'ok' => false,
+                'provider' => 'WhatsApp Scanner',
+                'detail' => $detail,
+            ];
+        }
+        $data = json_decode($resp, true);
+        if ($code >= 200 && $code < 300 && !empty($data['ok'])) {
+            return [
+                'ok' => true,
+                'provider' => 'WhatsApp',
+                'detail' => (string) ($data['detail'] ?? "Message sent automatically to +{$formattedPhone}."),
+            ];
+        }
+        return [
+            'ok' => false,
+            'provider' => 'WhatsApp Scanner',
+            'detail' => (string) ($data['detail'] ?? "HTTP {$code}: {$resp}"),
+        ];
+    }
+
+    if ($mode === 'ultramsg') {
+        $instance = $settings['ultramsg_instance'] ?? '';
+        $token = $settings['ultramsg_token'] ?? '';
+        if ($instance === '' || $token === '') {
+            return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => 'UltraMsg Instance ID and Token are required in WhatsApp Settings.'];
+        }
+        $url = 'https://api.ultramsg.com/' . rawurlencode($instance) . '/messages/chat';
+        $payload = http_build_query([
+            'token' => $token,
+            'to' => '+' . $formattedPhone,
+            'body' => $message,
+        ]);
+        [$code, $resp, $err] = whatsapp_http_post($url, $payload, ['Content-Type: application/x-www-form-urlencoded']);
+        if ($err !== '') {
+            return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => $err];
+        }
+        $data = json_decode($resp, true);
+        if ($code >= 200 && $code < 300 && !empty($data['sent']) && ($data['sent'] === 'true' || $data['sent'] === true)) {
+            return ['ok' => true, 'provider' => 'UltraMsg', 'detail' => 'Delivered automatically via UltraMsg.'];
+        }
+        return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => $data['error'] ?? ("HTTP {$code}: " . $resp)];
+    }
+
+    if ($mode === 'meta_cloud') {
+        $phoneId = $settings['meta_phone_number_id'] ?? '';
+        $token = $settings['meta_access_token'] ?? '';
+        if ($phoneId === '' || $token === '') {
+            return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => 'Meta Phone Number ID and Access Token are required in WhatsApp Settings.'];
+        }
+        $url = 'https://graph.facebook.com/v20.0/' . rawurlencode($phoneId) . '/messages';
+        $payload = json_encode([
+            'messaging_product' => 'whatsapp',
+            'to' => $formattedPhone,
+            'type' => 'text',
+            'text' => ['body' => $message],
+        ]);
+        [$code, $resp, $err] = whatsapp_http_post($url, $payload, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $token,
+        ]);
+        if ($err !== '') {
+            return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => $err];
+        }
+        $data = json_decode($resp, true);
+        if ($code >= 200 && $code < 300 && !empty($data['messages'][0]['id'])) {
+            return ['ok' => true, 'provider' => 'Meta Cloud API', 'detail' => 'Sent automatically (ID: ' . $data['messages'][0]['id'] . ').'];
+        }
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => $data['error']['message'] ?? ("HTTP {$code}: " . $resp)];
+    }
+
+    if ($mode === 'twilio') {
+        $sid = $settings['twilio_sid'] ?? '';
+        $token = $settings['twilio_token'] ?? '';
+        $from = $settings['twilio_from'] ?? '';
+        if ($sid === '' || $token === '' || $from === '') {
+            return ['ok' => false, 'provider' => 'Twilio', 'detail' => 'Twilio SID, Auth Token, and WhatsApp From number are required in WhatsApp Settings.'];
+        }
+        $url = 'https://api.twilio.com/2010-04-01/Accounts/' . rawurlencode($sid) . '/Messages.json';
+        $fromAddr = str_starts_with($from, 'whatsapp:') ? $from : 'whatsapp:' . $from;
+        $payload = http_build_query([
+            'From' => $fromAddr,
+            'To' => 'whatsapp:+' . $formattedPhone,
+            'Body' => $message,
+        ]);
+        [$code, $resp, $err] = whatsapp_http_post($url, $payload, ['Content-Type: application/x-www-form-urlencoded'], $sid . ':' . $token);
+        if ($err !== '') {
+            return ['ok' => false, 'provider' => 'Twilio', 'detail' => $err];
+        }
+        $data = json_decode($resp, true);
+        if ($code >= 200 && $code < 300 && !empty($data['sid'])) {
+            return ['ok' => true, 'provider' => 'Twilio', 'detail' => 'Sent automatically (SID: ' . $data['sid'] . ').'];
+        }
+        return ['ok' => false, 'provider' => 'Twilio', 'detail' => $data['message'] ?? ("HTTP {$code}: " . $resp)];
+    }
+
+    return ['ok' => false, 'provider' => $mode, 'detail' => 'Automatic API mode is not active.'];
+}
+
+/**
+ * Formats the short WhatsApp caption sent along with the prescription PDF document.
+ */
+function build_prescription_whatsapp_caption(array $rxData, array $clinic): string
+{
+    $patient = trim((string) ($rxData['patient_name'] ?? 'Patient'));
+    $category = trim((string) ($rxData['category_name'] ?? 'Dental Treatment'));
+    $doctor = trim((string) ($rxData['doctor'] ?? 'Dentist'));
+    $ref = trim((string) ($rxData['reference_code'] ?? ''));
+    $followUp = trim((string) ($rxData['follow_up_date'] ?? ''));
+
+    $lines = [
+        "Hello {$patient},",
+        '',
+        "Thank you for visiting *{$clinic['name']}*!",
+        "Attached is your *Digital Dental Prescription (PDF)* for *{$category}* (Ref: {$ref}).",
+        "Prescribed by: {$doctor}",
+    ];
+    if ($followUp !== '') {
+        $lines[] = "Next Follow-Up: {$followUp}";
+    }
+    $lines[] = '';
+    $lines[] = 'Please open the attached PDF for your complete medicine schedule and post-treatment care instructions.';
+    $lines[] = "Questions? Call {$clinic['phone']}.";
+
+    return implode("\n", $lines);
+}
+
+/**
+ * Formats the automatic post-prescription WhatsApp feedback request sent 2 seconds after the Rx PDF.
+ */
+function build_feedback_whatsapp_message(array $rxData, array $clinic): string
+{
+    $patient = trim((string) ($rxData['patient_name'] ?? 'Patient'));
+    $category = trim((string) ($rxData['category_name'] ?? 'Dental Treatment'));
+    $doctor = trim((string) ($rxData['doctor'] ?? 'Dr.Ketan Chudhari'));
+
+    return implode("\n", [
+        "Hello {$patient},",
+        '',
+        "We hope your *{$category}* visit with *{$doctor}* at *{$clinic['name']}* went smoothly!",
+        '',
+        'Please take 5 seconds to rate your experience by replying with a number from *1 to 5*:',
+        '5 - Excellent',
+        '4 - Very Good',
+        '3 - Good',
+        '2 - Fair',
+        '1 - Needs Improvement',
+        '',
+        '(You can also write a short comment after the number, e.g. "5 Very gentle and painless!")',
+    ]);
+}
+
+/**
+ * Sends a generated Prescription PDF document directly to the patient's WhatsApp via the local bridge.
+ */
+function send_whatsapp_pdf_via_bridge(
+    string $formattedPhone,
+    string $caption,
+    string $pdfPath,
+    string $filename,
+    array $settings,
+    array $feedbackOptions = []
+): array {
+    if ($formattedPhone === '') {
+        return ['ok' => false, 'provider' => 'WhatsApp Scanner', 'detail' => 'Patient phone number is empty or invalid.'];
+    }
+    if (!is_file($pdfPath)) {
+        return ['ok' => false, 'provider' => 'WhatsApp Scanner', 'detail' => 'Generated PDF file could not be found.'];
+    }
+
+    $rawPdf = file_get_contents($pdfPath);
+    if ($rawPdf === false) {
+        return ['ok' => false, 'provider' => 'WhatsApp Scanner', 'detail' => 'Could not read generated PDF file.'];
+    }
+
+    $bridgeUrl = resolve_local_bridge_url((string) ($settings['bridge_url'] ?? 'http://127.0.0.1:3001'));
+    $bridgeStatus = ensure_local_bridge_running($bridgeUrl);
+    if (!empty($bridgeStatus['staleService'])) {
+        return [
+            'ok' => false,
+            'provider' => 'WhatsApp Scanner',
+            'detail' => 'An older WhatsApp service window is still running on port 3001. Please close the old WhatsApp/Node window and click Send PDF to WhatsApp again.',
+        ];
+    }
+    if (!empty($bridgeStatus['running']) && ($bridgeStatus['status'] ?? '') === 'initializing') {
+        for ($w = 0; $w < 12; $w++) {
+            usleep(500000);
+            $bridgeStatus = get_local_bridge_status($bridgeUrl);
+            if (($bridgeStatus['status'] ?? '') === 'ready' || ($bridgeStatus['status'] ?? '') === 'qr') {
+                break;
+            }
+        }
+    }
+
+    $body = [
+        'phone' => $formattedPhone,
+        'message' => $caption,
+        'pdfBase64' => base64_encode($rawPdf),
+        'filename' => $filename,
+    ];
+    if (!empty($feedbackOptions['message'])) {
+        $body['sendFeedback'] = true;
+        $body['feedbackDelayMs'] = (int) ($feedbackOptions['delay_ms'] ?? 2000);
+        $body['feedbackMessage'] = (string) $feedbackOptions['message'];
+        $body['feedbackMeta'] = $feedbackOptions['meta'] ?? [];
+    }
+
+    $payload = json_encode($body);
+
+    [$code, $resp, $err] = whatsapp_http_post($bridgeUrl . '/send', $payload, ['Content-Type: application/json']);
+    if ($err !== '') {
+        $detail = empty($bridgeStatus['running']) && is_file('/.dockerenv')
+            ? "WhatsApp background service is not reachable from Docker ({$bridgeUrl}). Start whatsapp-service on your PC (run whatsapp-service\\start-whatsapp.bat) and resend the saved PDF."
+            : 'WhatsApp account is not connected yet. Scan the QR code above and resend the saved PDF.';
+        return [
+            'ok' => false,
+            'provider' => 'WhatsApp Scanner',
+            'detail' => $detail,
+        ];
+    }
+
+    $data = json_decode($resp, true);
+    if ($code >= 200 && $code < 300 && !empty($data['ok'])) {
+        return [
+            'ok' => true,
+            'provider' => 'WhatsApp PDF',
+            'detail' => (string) ($data['detail'] ?? "Prescription PDF sent to +{$formattedPhone} on WhatsApp."),
+        ];
+    }
+
+    return [
+        'ok' => false,
+        'provider' => 'WhatsApp Scanner',
+        'detail' => (string) ($data['detail'] ?? "HTTP {$code}: {$resp}"),
+    ];
+}
+
+/**
+ * Registers a pending feedback request in data/feedback-pending.json for webhook matching.
+ */
+function register_pending_feedback_record(array $entry): void
+{
+    $pendingFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'feedback-pending.json';
+    $dir = dirname($pendingFile);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+
+    $list = [];
+    if (is_file($pendingFile)) {
+        $raw = file_get_contents($pendingFile);
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        if (is_array($decoded)) {
+            $list = $decoded;
+        }
+    }
+
+    $last10 = (string) ($entry['last10'] ?? '');
+    $list = array_values(array_filter(
+        $list,
+        static fn($item): bool => is_array($item) && ($item['last10'] ?? '') !== $last10
+    ));
+    array_unshift($list, [...$entry, 'sentAt' => time() * 1000]);
+    file_put_contents($pendingFile, json_encode(array_slice($list, 0, 100), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
+/**
+ * Uploads a PDF to Meta WhatsApp Cloud API and sends it as a document message.
+ */
+function send_whatsapp_pdf_via_meta_cloud(
+    string $formattedPhone,
+    string $caption,
+    string $pdfPath,
+    string $filename,
+    array $settings,
+    array $feedbackOptions = []
+): array {
+    if (!function_exists('curl_init') || !class_exists('CURLFile')) {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => 'PHP cURL extension is required.'];
+    }
+    if ($formattedPhone === '') {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => 'Patient phone number is empty or invalid.'];
+    }
+    if (!is_file($pdfPath)) {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => 'Generated PDF file could not be found.'];
+    }
+
+    $phoneId = trim((string) ($settings['meta_phone_number_id'] ?? ''));
+    $token = trim((string) ($settings['meta_access_token'] ?? ''));
+    if ($phoneId === '' || $token === '') {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => 'Meta Phone Number ID and Access Token are required in WhatsApp Settings.'];
+    }
+
+    // 1. Upload PDF media
+    $uploadUrl = 'https://graph.facebook.com/v20.0/' . rawurlencode($phoneId) . '/media';
+    $ch = curl_init($uploadUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
+        CURLOPT_POSTFIELDS => [
+            'messaging_product' => 'whatsapp',
+            'type' => 'application/pdf',
+            'file' => new CURLFile($pdfPath, 'application/pdf', $filename),
+        ],
+    ]);
+    $uploadResp = curl_exec($ch);
+    $uploadErr = curl_error($ch);
+    $uploadCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($uploadErr !== '') {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => $uploadErr];
+    }
+    $uploadData = is_string($uploadResp) ? json_decode($uploadResp, true) : null;
+    $mediaId = (string) ($uploadData['id'] ?? '');
+    if ($uploadCode < 200 || $uploadCode >= 300 || $mediaId === '') {
+        $errMsg = $uploadData['error']['message'] ?? ("Media upload failed (HTTP {$uploadCode})");
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => (string) $errMsg];
+    }
+
+    // 2. Send document message
+    $msgUrl = 'https://graph.facebook.com/v20.0/' . rawurlencode($phoneId) . '/messages';
+    $payload = json_encode([
+        'messaging_product' => 'whatsapp',
+        'to' => $formattedPhone,
+        'type' => 'document',
+        'document' => [
+            'id' => $mediaId,
+            'filename' => $filename,
+            'caption' => $caption,
+        ],
+    ]);
+    [$code, $resp, $err] = whatsapp_http_post($msgUrl, $payload, [
+        'Content-Type: application/json',
+        'Authorization: Bearer ' . $token,
+    ]);
+    if ($err !== '') {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => $err];
+    }
+    $data = json_decode($resp, true);
+    if ($code < 200 || $code >= 300 || empty($data['messages'][0]['id'])) {
+        return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => (string) ($data['error']['message'] ?? "HTTP {$code}: {$resp}")];
+    }
+
+    // 3. Send follow-up feedback rating prompt if requested
+    $feedbackNote = '';
+    if (!empty($feedbackOptions['message'])) {
+        $fbRes = send_whatsapp_via_api($formattedPhone, (string) $feedbackOptions['message'], $settings);
+        if (!empty($fbRes['ok'])) {
+            $meta = (array) ($feedbackOptions['meta'] ?? []);
+            register_pending_feedback_record([
+                'chatId' => $formattedPhone,
+                'phone' => $formattedPhone,
+                'last10' => substr($formattedPhone, -10),
+                'reference_code' => (string) ($meta['reference_code'] ?? ''),
+                'patient_name' => (string) ($meta['patient_name'] ?? 'Patient'),
+                'doctor' => (string) ($meta['doctor'] ?? 'Dr.Ketan Chudhari'),
+                'category_name' => (string) ($meta['category_name'] ?? ''),
+            ]);
+            $feedbackNote = ' Feedback request sent as well.';
+        }
+    }
+
+    return [
+        'ok' => true,
+        'provider' => 'Meta Cloud API',
+        'detail' => "Prescription PDF ({$filename}) sent to +{$formattedPhone} via Meta WhatsApp Cloud API.{$feedbackNote}",
+    ];
+}
+
+/**
+ * Sends a prescription PDF using the active WhatsApp provider (local_bridge, meta_cloud, ultramsg, etc.).
+ */
+function send_whatsapp_prescription_pdf(
+    string $formattedPhone,
+    string $caption,
+    string $pdfPath,
+    string $filename,
+    array $settings,
+    array $feedbackOptions = []
+): array {
+    $mode = (string) ($settings['mode'] ?? 'local_bridge');
+    if ($mode === 'local_bridge') {
+        return send_whatsapp_pdf_via_bridge($formattedPhone, $caption, $pdfPath, $filename, $settings, $feedbackOptions);
+    }
+    if ($mode === 'meta_cloud') {
+        return send_whatsapp_pdf_via_meta_cloud($formattedPhone, $caption, $pdfPath, $filename, $settings, $feedbackOptions);
+    }
+    if ($mode === 'ultramsg') {
+        $instance = trim((string) ($settings['ultramsg_instance'] ?? ''));
+        $token = trim((string) ($settings['ultramsg_token'] ?? ''));
+        if ($instance === '' || $token === '') {
+            return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => 'UltraMsg Instance ID and Token are required.'];
+        }
+        $rawPdf = is_file($pdfPath) ? file_get_contents($pdfPath) : false;
+        if ($rawPdf === false) {
+            return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => 'Generated PDF file could not be found.'];
+        }
+        $url = 'https://api.ultramsg.com/' . rawurlencode($instance) . '/messages/document';
+        $payload = http_build_query([
+            'token' => $token,
+            'to' => '+' . $formattedPhone,
+            'filename' => $filename,
+            'document' => base64_encode($rawPdf),
+            'caption' => $caption,
+        ]);
+        [$code, $resp, $err] = whatsapp_http_post($url, $payload, ['Content-Type: application/x-www-form-urlencoded']);
+        if ($err !== '') {
+            return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => $err];
+        }
+        $data = json_decode($resp, true);
+        if ($code >= 200 && $code < 300 && !empty($data['sent']) && ($data['sent'] === 'true' || $data['sent'] === true)) {
+            return ['ok' => true, 'provider' => 'UltraMsg', 'detail' => "Prescription PDF sent via UltraMsg to +{$formattedPhone}."];
+        }
+        return ['ok' => false, 'provider' => 'UltraMsg', 'detail' => (string) ($data['error'] ?? "HTTP {$code}: {$resp}")];
+    }
+    if (is_whatsapp_api_mode($mode)) {
+        return send_whatsapp_via_api($formattedPhone, $caption, $settings);
+    }
+    return ['ok' => false, 'provider' => 'WhatsApp', 'detail' => 'Configure Meta Cloud API or UltraMsg in WhatsApp Setup to send PDFs automatically on live hosting.'];
+}

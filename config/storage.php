@@ -1,0 +1,633 @@
+<?php
+/**
+ * Lumina Dental Studio - Storage Configuration
+ * Uses MySQL (XAMPP default: root / empty password / lumina_dental) when available,
+ * and gracefully falls back to JSON file storage in /data so forms always work out-of-the-box.
+ */
+
+declare(strict_types=1);
+
+$prodConfigFile = __DIR__ . DIRECTORY_SEPARATOR . 'production.php';
+if (is_file($prodConfigFile)) {
+    require_once $prodConfigFile;
+}
+
+if (!defined('DB_HOST')) {
+    define('DB_HOST', getenv('LUMINA_DB_HOST') ?: '127.0.0.1');
+}
+if (!defined('DB_PORT')) {
+    $envPort = getenv('LUMINA_DB_PORT');
+    define('DB_PORT', $envPort !== false && trim($envPort) !== '' ? trim($envPort) : '');
+}
+if (!defined('DB_NAME')) {
+    define('DB_NAME', getenv('LUMINA_DB_NAME') ?: 'lumina_dental');
+}
+if (!defined('DB_USER')) {
+    define('DB_USER', getenv('LUMINA_DB_USER') ?: 'root');
+}
+if (!defined('DB_PASS')) {
+    $envPass = getenv('LUMINA_DB_PASS');
+    define('DB_PASS', $envPass !== false ? $envPass : '');
+}
+define('DATA_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data');
+
+/**
+ * Ensures all application tables exist inside the connected MySQL database.
+ */
+function ensure_mysql_schema(PDO $pdo): void
+{
+    static $initialized = false;
+    if ($initialized) {
+        return;
+    }
+    $initialized = true;
+
+    $queries = [
+        "CREATE TABLE IF NOT EXISTS `appointments` (
+            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `reference_code` VARCHAR(20) NOT NULL,
+            `patient_name` VARCHAR(120) NOT NULL,
+            `phone` VARCHAR(40) NOT NULL,
+            `email` VARCHAR(160) NOT NULL,
+            `service` VARCHAR(120) NOT NULL,
+            `doctor` VARCHAR(120) DEFAULT 'Any Available Dentist',
+            `preferred_date` DATE NOT NULL,
+            `preferred_time` VARCHAR(30) NOT NULL,
+            `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
+            `gender` VARCHAR(20) NULL,
+            `notes` TEXT NULL,
+            `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
+            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uniq_reference_code` (`reference_code`),
+            KEY `idx_preferred_date` (`preferred_date`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS `contact_messages` (
+            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `full_name` VARCHAR(120) NOT NULL,
+            `email` VARCHAR(160) NOT NULL,
+            `phone` VARCHAR(40) NULL,
+            `subject` VARCHAR(160) NOT NULL,
+            `message` TEXT NOT NULL,
+            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS `patient_feedback` (
+            `id` VARCHAR(40) NOT NULL,
+            `reference_code` VARCHAR(20) NOT NULL DEFAULT '',
+            `patient_name` VARCHAR(120) NOT NULL DEFAULT 'Patient',
+            `phone` VARCHAR(40) NOT NULL DEFAULT '',
+            `doctor` VARCHAR(120) NOT NULL DEFAULT '',
+            `category_name` VARCHAR(120) NOT NULL DEFAULT '',
+            `rating` TINYINT UNSIGNED NOT NULL DEFAULT 5,
+            `comment` TEXT NULL,
+            `source` VARCHAR(40) NOT NULL DEFAULT 'whatsapp',
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_feedback_created` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS `prescriptions` (
+            `rx_id` VARCHAR(32) NOT NULL,
+            `reference_code` VARCHAR(20) NOT NULL,
+            `visit_date` VARCHAR(30) NOT NULL DEFAULT '',
+            `patient_name` VARCHAR(120) NOT NULL,
+            `phone` VARCHAR(40) NOT NULL DEFAULT '',
+            `phone_display` VARCHAR(40) NOT NULL DEFAULT '',
+            `doctor` VARCHAR(120) NOT NULL DEFAULT '',
+            `category_id` VARCHAR(64) NOT NULL DEFAULT '',
+            `category_name` VARCHAR(120) NOT NULL DEFAULT '',
+            `status` VARCHAR(40) NOT NULL DEFAULT 'Completed',
+            `tooth_notes` TEXT NULL,
+            `follow_up_date` VARCHAR(30) NOT NULL DEFAULT '',
+            `medicines_json` LONGTEXT NOT NULL,
+            `instructions` TEXT NULL,
+            `pdf_filename` VARCHAR(255) NOT NULL DEFAULT '',
+            `pdf_path` VARCHAR(255) NOT NULL DEFAULT '',
+            `whatsapp_sent` TINYINT(1) NOT NULL DEFAULT 0,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`rx_id`),
+            UNIQUE KEY `uniq_rx_ref` (`reference_code`),
+            KEY `idx_rx_created` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS `prescription_categories` (
+            `category_id` VARCHAR(64) NOT NULL,
+            `name` VARCHAR(120) NOT NULL,
+            `care_advice` TEXT NULL,
+            `medicines_json` LONGTEXT NOT NULL,
+            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`category_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS `whatsapp_settings` (
+            `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+            `settings_json` LONGTEXT NOT NULL,
+            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ];
+
+    foreach ($queries as $sql) {
+        try {
+            $pdo->exec($sql);
+        } catch (Throwable $e) {
+            // Ignore DDL errors under restricted DB users
+        }
+    }
+}
+
+/**
+ * Returns a PDO instance if MySQL and the lumina_dental database are reachable, or null otherwise.
+ */
+function get_db_connection(): ?PDO
+{
+    static $checked = false;
+    static $pdo = null;
+
+    if ($checked) {
+        return $pdo;
+    }
+    $checked = true;
+
+    if (!extension_loaded('pdo_mysql')) {
+        return null;
+    }
+
+    $ports = [];
+    if (DB_PORT !== '') {
+        $ports[] = DB_PORT;
+    } elseif (in_array(strtolower(DB_HOST), ['127.0.0.1', 'localhost'], true)) {
+        $ports = ['3306', '3307'];
+    } else {
+        $ports = ['3306'];
+    }
+
+    foreach ($ports as $port) {
+        try {
+            $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', DB_HOST, $port, DB_NAME);
+            $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_TIMEOUT => 2,
+            ]);
+            ensure_mysql_schema($pdo);
+            return $pdo;
+        } catch (Throwable $e) {
+            $pdo = null;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Returns the active storage backend ('mysql' or 'json').
+ */
+function get_storage_driver(): string
+{
+    return get_db_connection() !== null ? 'mysql' : 'json';
+}
+
+function ensure_data_dir(): void
+{
+    if (!is_dir(DATA_DIR)) {
+        mkdir(DATA_DIR, 0775, true);
+    }
+}
+
+function read_json_records(string $filename): array
+{
+    ensure_data_dir();
+    $path = DATA_DIR . DIRECTORY_SEPARATOR . $filename;
+    if (!file_exists($path)) {
+        return [];
+    }
+    $raw = file_get_contents($path);
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function write_json_records(string $filename, array $records): bool
+{
+    ensure_data_dir();
+    $path = DATA_DIR . DIRECTORY_SEPARATOR . $filename;
+    $json = json_encode(array_values($records), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    return file_put_contents($path, $json, LOCK_EX) !== false;
+}
+
+/**
+ * Generates a unique booking reference code (e.g., LDS-849201).
+ */
+function generate_reference_code(): string
+{
+    return 'LDS-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+}
+
+/**
+ * Saves a new appointment and returns the saved record.
+ */
+function save_appointment(array $data): array
+{
+    $reference = generate_reference_code();
+    $record = [
+        'id' => time() . random_int(10, 99),
+        'reference_code' => $reference,
+        'patient_name' => trim($data['patient_name']),
+        'phone' => trim($data['phone']),
+        'email' => trim($data['email']),
+        'service' => trim($data['service']),
+        'doctor' => trim($data['doctor'] ?? 'Any Available Dentist'),
+        'preferred_date' => trim($data['preferred_date']),
+        'preferred_time' => trim($data['preferred_time']),
+        'visit_type' => trim($data['visit_type'] ?? 'New Patient'),
+        'gender' => trim((string) ($data['gender'] ?? '')),
+        'notes' => trim($data['notes'] ?? ''),
+        'status' => 'Pending',
+        'created_at' => date('Y-m-d H:i:s'),
+    ];
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO appointments
+                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, notes, status)
+                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :notes, :status)'
+            );
+            $stmt->execute([
+                ':reference_code' => $record['reference_code'],
+                ':patient_name' => $record['patient_name'],
+                ':phone' => $record['phone'],
+                ':email' => $record['email'],
+                ':service' => $record['service'],
+                ':doctor' => $record['doctor'],
+                ':preferred_date' => $record['preferred_date'],
+                ':preferred_time' => $record['preferred_time'],
+                ':visit_type' => $record['visit_type'],
+                ':gender' => $record['gender'],
+                ':notes' => $record['notes'],
+                ':status' => $record['status'],
+            ]);
+        } catch (Throwable $e) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO appointments
+                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, notes, status)
+                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :notes, :status)'
+            );
+            $stmt->execute([
+                ':reference_code' => $record['reference_code'],
+                ':patient_name' => $record['patient_name'],
+                ':phone' => $record['phone'],
+                ':email' => $record['email'],
+                ':service' => $record['service'],
+                ':doctor' => $record['doctor'],
+                ':preferred_date' => $record['preferred_date'],
+                ':preferred_time' => $record['preferred_time'],
+                ':visit_type' => $record['visit_type'],
+                ':notes' => $record['notes'],
+                ':status' => $record['status'],
+            ]);
+        }
+        $record['id'] = (int) $pdo->lastInsertId();
+        return $record;
+    }
+
+    $appointments = read_json_records('appointments.json');
+    array_unshift($appointments, $record);
+    write_json_records('appointments.json', $appointments);
+    return $record;
+}
+
+/**
+ * Retrieves all appointments sorted newest/upcoming first.
+ */
+function get_appointments(): array
+{
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $stmt = $pdo->query('SELECT * FROM appointments ORDER BY preferred_date ASC, created_at DESC');
+        return $stmt->fetchAll();
+    }
+
+    return read_json_records('appointments.json');
+}
+
+/**
+ * Retrieves a single appointment by its reference code.
+ */
+function get_appointment_by_reference(string $referenceCode): ?array
+{
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare('SELECT * FROM appointments WHERE reference_code = :ref LIMIT 1');
+        $stmt->execute([':ref' => $referenceCode]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    foreach (read_json_records('appointments.json') as $item) {
+        if (($item['reference_code'] ?? '') === $referenceCode) {
+            return $item;
+        }
+    }
+    return null;
+}
+
+/**
+ * Updates an appointment's status and optionally its preferred date/time.
+ */
+function update_appointment_details(
+    string $referenceCode,
+    string $status,
+    ?string $preferredDate = null,
+    ?string $preferredTime = null
+): bool {
+    $allowed = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
+    if (!in_array($status, $allowed, true)) {
+        return false;
+    }
+
+    $cleanDate = ($preferredDate !== null && trim($preferredDate) !== '' && strtotime($preferredDate) !== false)
+        ? trim($preferredDate)
+        : null;
+    $cleanTime = ($preferredTime !== null && trim($preferredTime) !== '')
+        ? trim($preferredTime)
+        : null;
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $fields = ['status = :status'];
+        $params = [':status' => $status, ':ref' => $referenceCode];
+        if ($cleanDate !== null) {
+            $fields[] = 'preferred_date = :preferred_date';
+            $params[':preferred_date'] = $cleanDate;
+        }
+        if ($cleanTime !== null) {
+            $fields[] = 'preferred_time = :preferred_time';
+            $params[':preferred_time'] = $cleanTime;
+        }
+        $sql = 'UPDATE appointments SET ' . implode(', ', $fields) . ' WHERE reference_code = :ref';
+        $stmt = $pdo->prepare($sql);
+        return $stmt->execute($params);
+    }
+
+    $appointments = read_json_records('appointments.json');
+    $updated = false;
+    foreach ($appointments as &$item) {
+        if (($item['reference_code'] ?? '') === $referenceCode) {
+            $item['status'] = $status;
+            if ($cleanDate !== null) {
+                $item['preferred_date'] = $cleanDate;
+            }
+            if ($cleanTime !== null) {
+                $item['preferred_time'] = $cleanTime;
+            }
+            $updated = true;
+            break;
+        }
+    }
+    unset($item);
+
+    if ($updated) {
+        return write_json_records('appointments.json', $appointments);
+    }
+    return false;
+}
+
+/**
+ * Updates an appointment status ('Pending', 'Confirmed', 'Completed', 'Cancelled').
+ */
+function update_appointment_status(string $referenceCode, string $status): bool
+{
+    return update_appointment_details($referenceCode, $status);
+}
+
+/**
+ * Deletes an appointment by its reference code.
+ */
+function delete_appointment(string $referenceCode): bool
+{
+    $cleanRef = trim($referenceCode);
+    if ($cleanRef === '') {
+        return false;
+    }
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare('DELETE FROM appointments WHERE reference_code = :ref');
+        $stmt->execute([':ref' => $cleanRef]);
+        return $stmt->rowCount() > 0;
+    }
+
+    $appointments = read_json_records('appointments.json');
+    $filtered = array_values(array_filter(
+        $appointments,
+        static fn(array $item): bool => ($item['reference_code'] ?? '') !== $cleanRef
+    ));
+
+    if (count($filtered) === count($appointments)) {
+        return false;
+    }
+
+    return write_json_records('appointments.json', $filtered);
+}
+
+/**
+ * Saves a contact inquiry message.
+ */
+function save_contact_message(array $data): array
+{
+    $record = [
+        'id' => time() . random_int(10, 99),
+        'full_name' => trim($data['full_name']),
+        'email' => trim($data['email']),
+        'phone' => trim($data['phone'] ?? ''),
+        'subject' => trim($data['subject']),
+        'message' => trim($data['message']),
+        'created_at' => date('Y-m-d H:i:s'),
+    ];
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $stmt = $pdo->prepare(
+            'INSERT INTO contact_messages (full_name, email, phone, subject, message)
+             VALUES (:full_name, :email, :phone, :subject, :message)'
+        );
+        $stmt->execute([
+            ':full_name' => $record['full_name'],
+            ':email' => $record['email'],
+            ':phone' => $record['phone'],
+            ':subject' => $record['subject'],
+            ':message' => $record['message'],
+        ]);
+        $record['id'] = (int) $pdo->lastInsertId();
+        return $record;
+    }
+
+    $messages = read_json_records('messages.json');
+    array_unshift($messages, $record);
+    write_json_records('messages.json', $messages);
+    return $record;
+}
+
+/**
+ * Retrieves all contact messages.
+ */
+function get_contact_messages(): array
+{
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        $stmt = $pdo->query('SELECT * FROM contact_messages ORDER BY created_at DESC');
+        return $stmt->fetchAll();
+    }
+
+    return read_json_records('messages.json');
+}
+
+/**
+ * Retrieves all collected patient feedback records (newest first).
+ */
+function get_patient_feedback(): array
+{
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->query('SELECT * FROM patient_feedback ORDER BY created_at DESC');
+            $dbRows = $stmt->fetchAll();
+            $existingIds = [];
+            foreach ($dbRows as $r) {
+                $existingIds[(string) ($r['id'] ?? '')] = true;
+            }
+
+            // Sync any new feedback written directly to data/feedback.json (e.g. by Node WhatsApp bridge)
+            $jsonRows = read_json_records('feedback.json');
+            $inserted = false;
+            if (!empty($jsonRows)) {
+                $ins = $pdo->prepare(
+                    'INSERT IGNORE INTO patient_feedback
+                     (id, reference_code, patient_name, phone, doctor, category_name, rating, comment, source, created_at)
+                     VALUES (:id, :reference_code, :patient_name, :phone, :doctor, :category_name, :rating, :comment, :source, :created_at)'
+                );
+                foreach ($jsonRows as $item) {
+                    $itemId = trim((string) ($item['id'] ?? ''));
+                    if ($itemId === '' || isset($existingIds[$itemId])) {
+                        continue;
+                    }
+                    $ins->execute([
+                        ':id' => $itemId,
+                        ':reference_code' => trim((string) ($item['reference_code'] ?? '')),
+                        ':patient_name' => trim((string) ($item['patient_name'] ?? 'Patient')),
+                        ':phone' => trim((string) ($item['phone'] ?? '')),
+                        ':doctor' => trim((string) ($item['doctor'] ?? '')),
+                        ':category_name' => trim((string) ($item['category_name'] ?? '')),
+                        ':rating' => max(1, min(5, (int) ($item['rating'] ?? 5))),
+                        ':comment' => trim((string) ($item['comment'] ?? '')),
+                        ':source' => trim((string) ($item['source'] ?? 'whatsapp')),
+                        ':created_at' => trim((string) ($item['created_at'] ?? '')) ?: date('Y-m-d H:i:s'),
+                    ]);
+                    $inserted = true;
+                }
+            }
+
+            if ($inserted) {
+                $dbRows = $pdo->query('SELECT * FROM patient_feedback ORDER BY created_at DESC')->fetchAll();
+            }
+
+            return array_map(static function (array $row): array {
+                $row['rating'] = (int) ($row['rating'] ?? 5);
+                return $row;
+            }, $dbRows);
+        } catch (Throwable $e) {
+            // Fall through to JSON fallback
+        }
+    }
+
+    return read_json_records('feedback.json');
+}
+
+/**
+ * Saves a patient feedback record into MySQL (and data/feedback.json).
+ */
+function save_patient_feedback(array $data): array
+{
+    $rating = max(1, min(5, (int) ($data['rating'] ?? 5)));
+    $record = [
+        'id' => time() . random_int(10, 99),
+        'reference_code' => trim((string) ($data['reference_code'] ?? '')),
+        'patient_name' => trim((string) ($data['patient_name'] ?? 'Patient')),
+        'phone' => trim((string) ($data['phone'] ?? '')),
+        'doctor' => trim((string) ($data['doctor'] ?? '')),
+        'category_name' => trim((string) ($data['category_name'] ?? '')),
+        'rating' => $rating,
+        'comment' => trim((string) ($data['comment'] ?? '')),
+        'source' => trim((string) ($data['source'] ?? 'whatsapp')),
+        'created_at' => date('Y-m-d H:i:s'),
+    ];
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO patient_feedback
+                 (id, reference_code, patient_name, phone, doctor, category_name, rating, comment, source, created_at)
+                 VALUES (:id, :reference_code, :patient_name, :phone, :doctor, :category_name, :rating, :comment, :source, :created_at)'
+            );
+            $stmt->execute([
+                ':id' => (string) $record['id'],
+                ':reference_code' => $record['reference_code'],
+                ':patient_name' => $record['patient_name'],
+                ':phone' => $record['phone'],
+                ':doctor' => $record['doctor'],
+                ':category_name' => $record['category_name'],
+                ':rating' => $record['rating'],
+                ':comment' => $record['comment'],
+                ':source' => $record['source'],
+                ':created_at' => $record['created_at'],
+            ]);
+        } catch (Throwable $e) {
+            // Continue and keep JSON synced
+        }
+    }
+
+    $all = read_json_records('feedback.json');
+    array_unshift($all, $record);
+    write_json_records('feedback.json', $all);
+    return $record;
+}
+
+/**
+ * Deletes a patient feedback record by ID from MySQL and data/feedback.json.
+ */
+function delete_patient_feedback(string $feedbackId): bool
+{
+    $cleanId = trim($feedbackId);
+    if ($cleanId === '') {
+        return false;
+    }
+
+    $deletedFromDb = false;
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare('DELETE FROM patient_feedback WHERE id = :id');
+            $stmt->execute([':id' => $cleanId]);
+            $deletedFromDb = $stmt->rowCount() > 0;
+        } catch (Throwable $e) {
+            $deletedFromDb = false;
+        }
+    }
+
+    $all = read_json_records('feedback.json');
+    $filtered = array_values(array_filter(
+        $all,
+        static fn(array $item): bool => (string) ($item['id'] ?? '') !== $cleanId
+    ));
+
+    $deletedFromJson = count($filtered) !== count($all);
+    if ($deletedFromJson) {
+        write_json_records('feedback.json', $filtered);
+    }
+
+    return $deletedFromDb || $deletedFromJson;
+}

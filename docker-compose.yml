@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    container_name: dental-clinic-app
+    ports:
+      - "8000:80"
+    env_file:
+      - .env
+    environment:
+      LUMINA_DB_HOST: db
+      LUMINA_DB_NAME: lumina_dental
+      LUMINA_DB_USER: dental_user
+      LUMINA_DB_PASS: dental_password
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    container_name: dental-clinic-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: lumina_dental
+      MYSQL_USER: dental_user
+      MYSQL_PASSWORD: dental_password
+      MYSQL_ROOT_PASSWORD: root_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - dental_db_data:/var/lib/mysql
+      - ./database.sql:/docker-entrypoint-initdb.d/database.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dental_db_data:

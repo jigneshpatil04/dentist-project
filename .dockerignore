@@ -1,0 +1,11 @@
+.git
+.env
+vendor
+node_modules
+whatsapp-service
+dist
+.wwebjs_cache
+.wwebjs_auth
+data/sessions/*
+data/whatsapp-bridge-start.lock
+config/production.php

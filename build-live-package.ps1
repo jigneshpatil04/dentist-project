@@ -16,6 +16,7 @@ $rootFiles = @(
     'about.php',
     'admin.php',
     'book.php',
+    'composer.json',
     'contact.php',
     'database.sql',
     'DEPLOY.md',

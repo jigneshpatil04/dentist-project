@@ -1,0 +1,197 @@
+{
+    "root_canal": {
+        "id": "root_canal",
+        "name": "Root Canal Treatment",
+        "care_advice": "Avoid chewing hard or sticky foods on the treated tooth until the final crown is placed. Mild tenderness for 2-3 days is normal. Complete the full antibiotic course.",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Antibiotic - complete full course",
+                "selected": true
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic infection control",
+                "selected": true
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg (Zerodol-P)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3-5 Days",
+                "notes": "For pain & inflammation relief",
+                "selected": true
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection",
+                "selected": false
+            },
+            {
+                "name": "Chlorhexidine Gluconate 0.2% Mouthwash",
+                "dosage": "10 ml Rinse",
+                "timing": "Twice Daily (After Brushing)",
+                "duration": "7 Days",
+                "notes": "Swish gently for 30 sec, do not swallow",
+                "selected": false
+            }
+        ]
+    },
+    "extraction": {
+        "id": "extraction",
+        "name": "Extraction",
+        "care_advice": "Bite firmly on the gauze pad for 45 minutes. Do not spit, rinse vigorously, or drink with a straw for 24 hours. Apply an external ice pack intermittently today.",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (625mg)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Prevent post-extraction infection",
+                "selected": true
+            },
+            {
+                "name": "Ketorolac Tromethamine 10mg (Ketorol-DT)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night \/ SOS (After Meal)",
+                "duration": "3 Days",
+                "notes": "Fast pain relief",
+                "selected": true
+            },
+            {
+                "name": "Diclofenac 50mg + Serratiopeptidase 10mg",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "3 Days",
+                "notes": "Reduces swelling & soreness",
+                "selected": true
+            },
+            {
+                "name": "Pantoprazole 40mg",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection",
+                "selected": true
+            },
+            {
+                "name": "Chlorhexidine 0.2% Mouthwash",
+                "dosage": "10 ml",
+                "timing": "Twice Daily (Start after 24 hours)",
+                "duration": "7 Days",
+                "notes": "Gentle rinse only",
+                "selected": true
+            }
+        ]
+    },
+    "disimpaction": {
+        "id": "disimpaction",
+        "name": "Disimpaction or Wisdom Tooth Removal",
+        "care_advice": "Bite firmly on gauze for 45-60 minutes. Apply an external cold ice pack intermittently for the first 24 hours to reduce swelling. Eat soft, cool foods and avoid straws, smoking, or hot\/spicy food for 48 hours.",
+        "medicines": [
+            {
+                "name": "Amoxicillin 500mg + Clavulanate 125mg (Augmentin 625)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Post-surgical infection control",
+                "selected": true
+            },
+            {
+                "name": "Metronidazole 400mg (Flagyl)",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Anaerobic surgical site coverage",
+                "selected": true
+            },
+            {
+                "name": "Aceclofenac 100mg + Paracetamol 325mg + Serratiopeptidase 15mg",
+                "dosage": "1 Tablet",
+                "timing": "Morning & Night (After Meal)",
+                "duration": "5 Days",
+                "notes": "Reduces wisdom tooth pain & jaw swelling",
+                "selected": true
+            },
+            {
+                "name": "Ketorolac Tromethamine 10mg (Ketorol-DT)",
+                "dosage": "1 Tablet",
+                "timing": "SOS (Only if severe pain, After Meal)",
+                "duration": "3 Days",
+                "notes": "Breakthrough pain relief",
+                "selected": false
+            },
+            {
+                "name": "Pantoprazole 40mg (Pan-40)",
+                "dosage": "1 Capsule",
+                "timing": "Morning (Before Breakfast)",
+                "duration": "5 Days",
+                "notes": "Gastric protection",
+                "selected": true
+            },
+            {
+                "name": "Chlorhexidine Gluconate 0.2% Mouthwash",
+                "dosage": "10 ml",
+                "timing": "Twice Daily (Start after 24 hours)",
+                "duration": "7 Days",
+                "notes": "Gentle rinse only, do not spit forcefully",
+                "selected": true
+            }
+        ]
+    },
+    "composite_restoration": {
+        "id": "composite_restoration",
+        "name": "Composite Restoration",
+        "care_advice": "Wait until local numbness wears off completely before chewing to avoid biting your lip or cheek. Normal soft-to-regular foods can be resumed afterward. Contact the clinic if your bite feels high or uneven.",
+        "medicines": [
+            {
+                "name": "Paracetamol 500mg (Dolo \/ Crocin)",
+                "dosage": "1 Tablet",
+                "timing": "SOS (Only if mild soreness, After Meal)",
+                "duration": "2 Days",
+                "notes": "Max 3 tablets per day",
+                "selected": true
+            },
+            {
+                "name": "Desensitizing Toothpaste (Potassium Nitrate 5%)",
+                "dosage": "Pea-sized",
+                "timing": "Morning & Night Brushing",
+                "duration": "14 Days",
+                "notes": "Settles post-restoration sensitivity",
+                "selected": true
+            }
+        ]
+    },
+    "aligners": {
+        "id": "aligners",
+        "name": "Braces or Aligner",
+        "care_advice": "For aligners: wear 20-22 hours daily and rinse with cool water. For braces: avoid hard, sticky, or crunchy foods and brush carefully around brackets after meals.",
+        "medicines": [
+            {
+                "name": "Paracetamol 500mg",
+                "dosage": "1 Tablet",
+                "timing": "SOS (First 1-2 days after adjustment\/tray)",
+                "duration": "As needed",
+                "notes": "Eases initial orthodontic soreness",
+                "selected": true
+            },
+            {
+                "name": "Orthodontic Relief Wax \/ Lip Moisturiser",
+                "dosage": "Topical",
+                "timing": "Apply if brackets or tray edges rub",
+                "duration": "As needed",
+                "notes": "External comfort care",
+                "selected": true
+            }
+        ]
+    }
+}
