@@ -63,6 +63,15 @@ function get_default_whatsapp_settings(): array
     ];
 }
 
+function normalize_country_code(string $rawCode): string
+{
+    $digits = preg_replace('/\D+/', '', $rawCode) ?? '';
+    if ($digits === '' || strlen($digits) > 4) {
+        return '91';
+    }
+    return $digits;
+}
+
 function is_remote_bridge_url(string $bridgeUrl): bool
 {
     $host = strtolower((string) parse_url(trim($bridgeUrl), PHP_URL_HOST));
@@ -97,6 +106,7 @@ function normalize_runtime_whatsapp_settings(array $settings): array
     if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge' && !is_remote_bridge_url((string) ($settings['bridge_url'] ?? ''))) {
         $settings['mode'] = 'api_key';
     }
+    $settings['country_code'] = normalize_country_code((string) ($settings['country_code'] ?? '91'));
     return $settings;
 }
 
@@ -149,12 +159,12 @@ function save_whatsapp_settings(array $input): bool
 
     $allowedModes = ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio', 'web', 'desktop'];
     $mode = in_array($input['mode'] ?? 'web', $allowedModes, true) ? $input['mode'] : 'web';
-    $cc = preg_replace('/\D+/', '', (string) ($input['country_code'] ?? '91')) ?? '91';
+    $cc = normalize_country_code((string) ($input['country_code'] ?? '91'));
     $bridgeUrl = rtrim(trim((string) ($input['bridge_url'] ?? 'http://127.0.0.1:3001')), '/');
 
     $clean = [
         'mode' => $mode,
-        'country_code' => $cc !== '' ? $cc : '91',
+        'country_code' => $cc,
         'bridge_url' => $bridgeUrl !== '' ? $bridgeUrl : 'http://127.0.0.1:3001',
         'whatsapp_api_key' => trim((string) ($input['whatsapp_api_key'] ?? '')),
         'whatsapp_api_url' => trim((string) ($input['whatsapp_api_url'] ?? '')),
@@ -194,7 +204,7 @@ function format_whatsapp_phone(string $rawPhone, string $defaultCountryCode = '9
 {
     $digits = preg_replace('/\D+/', '', $rawPhone) ?? '';
     $digits = ltrim($digits, '0');
-    $country = preg_replace('/\D+/', '', $defaultCountryCode) ?? '91';
+    $country = normalize_country_code($defaultCountryCode);
 
     if ($digits === '') {
         return '';

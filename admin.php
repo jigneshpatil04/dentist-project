@@ -820,7 +820,7 @@ require_once __DIR__ . '/includes/header.php';
 
               <div class="form-field">
                 <label for="waCountryCode">Default Country Code</label>
-                <input type="text" id="waCountryCode" name="country_code" class="form-control" value="<?= h($countryCode) ?>" placeholder="91" />
+                <input type="text" id="waCountryCode" name="country_code" class="form-control" value="<?= h($countryCode) ?>" placeholder="91" maxlength="4" pattern="[0-9]{1,4}" title="Enter 1 to 4 digit country code, e.g. 91" />
               </div>
             </div>
 

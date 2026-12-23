@@ -694,6 +694,12 @@ const server = http.createServer(async (req, res) => {
       if (!rawPhone || (!message && !pdfBase64)) {
         return sendJson(res, 400, { ok: false, detail: 'Phone and message or PDF attachment are required.' });
       }
+      if (rawPhone.length < 7 || rawPhone.length > 15) {
+        return sendJson(res, 400, {
+          ok: false,
+          detail: `Invalid phone number (+${rawPhone}). Check patient phone and Default Country Code (e.g. 91).`,
+        });
+      }
 
       const healthy = await ensureHealthyClient();
       if (!healthy || state.status !== 'ready' || !client) {
@@ -792,7 +798,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, result);
     } catch (err) {
       console.error('[WhatsApp] Send error:', err);
-      return sendJson(res, 500, { ok: false, detail: err.message });
+      const rawMsg = String((err && err.message) || err || '').trim();
+      const friendly = rawMsg.length <= 3
+        ? 'Could not verify or send to that WhatsApp number. Check the phone number and Default Country Code (e.g. 91).'
+        : rawMsg;
+      return sendJson(res, 500, { ok: false, detail: friendly });
     }
   }
 
