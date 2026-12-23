@@ -323,7 +323,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_rx_ca
 
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_wa_settings') {
     $ok = save_whatsapp_settings([
-        'mode' => (string) ($_POST['wa_mode'] ?? 'meta_cloud'),
+        'mode' => (string) ($_POST['wa_mode'] ?? 'web'),
         'country_code' => (string) ($_POST['country_code'] ?? '91'),
         'bridge_url' => (string) ($_POST['bridge_url'] ?? 'http://127.0.0.1:3001'),
         'meta_phone_number_id' => (string) ($_POST['meta_phone_number_id'] ?? ''),
@@ -338,7 +338,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_wa_sett
     $_SESSION['last_wa_settings_result'] = [
         'ok' => $ok,
         'message' => $ok
-            ? 'WhatsApp settings saved. Active provider: ' . (string) ($_POST['wa_mode'] ?? 'meta_cloud') . '.'
+            ? 'WhatsApp settings saved. Active provider: ' . (string) ($_POST['wa_mode'] ?? 'web') . '.'
             : 'Could not save WhatsApp settings. Ensure data/ directory is writable.',
     ];
     header('Location: ' . $resolveReturnUrl('scanner'));
@@ -785,11 +785,11 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="waModeSelect">WhatsApp Sending Mode</label>
                 <select id="waModeSelect" name="wa_mode" class="form-control">
-                  <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API (Recommended for Live Web Hosting)</option>
+                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>Manual WhatsApp Web Tab (No API)</option>
                   <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>Local QR Scanner Bridge (XAMPP / PC Only)</option>
+                  <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API</option>
                   <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>UltraMsg API (Cloud)</option>
                   <option value="twilio" <?= $waMode === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp API (Cloud)</option>
-                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>Manual WhatsApp Web Tab (No API)</option>
                 </select>
               </div>
 

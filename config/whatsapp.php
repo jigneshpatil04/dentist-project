@@ -15,7 +15,7 @@ function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
     return [
-        'mode' => $isRender ? 'meta_cloud' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => $isRender ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
         'bridge_url' => 'http://127.0.0.1:3001',
         'ultramsg_instance' => '',
@@ -26,16 +26,17 @@ function get_default_whatsapp_settings(): array
         'twilio_sid' => '',
         'twilio_token' => '',
         'twilio_from' => '',
+        'user_selected' => false,
     ];
 }
 
 function normalize_runtime_whatsapp_settings(array $settings): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
-    if ($isRender && ($settings['mode'] ?? '') === 'local_bridge') {
+    if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
         $parsedHost = strtolower((string) parse_url((string) ($settings['bridge_url'] ?? ''), PHP_URL_HOST));
         if (in_array($parsedHost, ['', '127.0.0.1', 'localhost', 'host.docker.internal'], true)) {
-            $settings['mode'] = 'meta_cloud';
+            $settings['mode'] = 'web';
         }
     }
     return $settings;
@@ -93,7 +94,7 @@ function save_whatsapp_settings(array $input): bool
     }
 
     $allowedModes = ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio', 'web', 'desktop'];
-    $mode = in_array($input['mode'] ?? 'local_bridge', $allowedModes, true) ? $input['mode'] : 'local_bridge';
+    $mode = in_array($input['mode'] ?? 'web', $allowedModes, true) ? $input['mode'] : 'web';
     $cc = preg_replace('/\D+/', '', (string) ($input['country_code'] ?? '91')) ?? '91';
     $bridgeUrl = rtrim(trim((string) ($input['bridge_url'] ?? 'http://127.0.0.1:3001')), '/');
 
@@ -109,6 +110,7 @@ function save_whatsapp_settings(array $input): bool
         'twilio_sid' => trim((string) ($input['twilio_sid'] ?? '')),
         'twilio_token' => trim((string) ($input['twilio_token'] ?? '')),
         'twilio_from' => trim((string) ($input['twilio_from'] ?? '')),
+        'user_selected' => true,
     ];
 
     $dbSaved = false;
