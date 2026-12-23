@@ -99,6 +99,10 @@ function parseFeedbackReply(text) {
 
 function findBrowserExecutable() {
   const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH || '',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe') : '',
@@ -242,6 +246,7 @@ function createAndStartClient() {
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
+      '--disable-software-rasterizer',
       '--disable-extensions',
       '--disable-component-extensions-with-background-pages',
       '--disable-default-apps',

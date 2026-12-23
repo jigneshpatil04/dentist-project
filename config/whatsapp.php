@@ -14,8 +14,9 @@ define('WHATSAPP_SETTINGS_FILE', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data'
 function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
+    $hasLocalServer = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service' . DIRECTORY_SEPARATOR . 'server.js');
     return [
-        'mode' => $isRender ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => ($isRender && !$hasLocalServer) ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
         'bridge_url' => 'http://127.0.0.1:3001',
         'ultramsg_instance' => '',
@@ -33,7 +34,8 @@ function get_default_whatsapp_settings(): array
 function normalize_runtime_whatsapp_settings(array $settings): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
-    if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
+    $hasLocalServer = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service' . DIRECTORY_SEPARATOR . 'server.js');
+    if ($isRender && !$hasLocalServer && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
         $parsedHost = strtolower((string) parse_url((string) ($settings['bridge_url'] ?? ''), PHP_URL_HOST));
         if (in_array($parsedHost, ['', '127.0.0.1', 'localhost', 'host.docker.internal'], true)) {
             $settings['mode'] = 'web';
@@ -236,7 +238,8 @@ function resolve_local_bridge_url(string $bridgeUrl = 'http://127.0.0.1:3001'): 
         return rtrim(trim($envBridge), '/');
     }
 
-    if (is_file('/.dockerenv') && in_array($host, ['127.0.0.1', 'localhost'], true)) {
+    $hasLocalServer = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service' . DIRECTORY_SEPARATOR . 'server.js');
+    if (!$hasLocalServer && is_file('/.dockerenv') && in_array($host, ['127.0.0.1', 'localhost'], true)) {
         return preg_replace('#^(https?://)(?:127\.0\.0\.1|localhost)(?=[:/]|$)#i', '$1host.docker.internal', $clean) ?: $clean;
     }
 

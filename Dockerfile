@@ -1,8 +1,12 @@
 FROM php:8.3-apache
 
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
 RUN apt-get update && apt-get install -y \
     git unzip libzip-dev libpng-dev \
     libonig-dev libxml2-dev \
+    nodejs npm chromium \
     && docker-php-ext-install \
     pdo_mysql mbstring zip exif pcntl bcmath gd \
     && a2enmod rewrite \
@@ -16,10 +20,12 @@ WORKDIR /var/www/html
 COPY . .
 
 ENV COMPOSER_ALLOW_SUPERUSER=1
-RUN composer install --no-interaction --prefer-dist --no-dev
+RUN composer install --no-interaction --prefer-dist --no-dev \
+    && cd /var/www/html/whatsapp-service \
+    && npm install --omit=dev --no-audit --no-fund
 
 RUN mkdir -p data/sessions data/prescriptions \
-    && chown -R www-data:www-data data
+    && chown -R www-data:www-data data whatsapp-service
 
 EXPOSE 80
 

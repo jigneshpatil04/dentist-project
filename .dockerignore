@@ -2,7 +2,12 @@
 .env
 vendor
 node_modules
-whatsapp-service
+whatsapp-service/node_modules
+whatsapp-service/.wwebjs_auth
+whatsapp-service/.wwebjs_cache
+whatsapp-service/.http_cache
+whatsapp-service/service.log
+whatsapp-service/active-session.txt
 dist
 .wwebjs_cache
 .wwebjs_auth

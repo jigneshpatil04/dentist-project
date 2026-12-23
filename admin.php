@@ -786,7 +786,7 @@ require_once __DIR__ . '/includes/header.php';
                 <label for="waModeSelect">WhatsApp Sending Mode</label>
                 <select id="waModeSelect" name="wa_mode" class="form-control">
                   <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>Manual WhatsApp Web Tab (No API)</option>
-                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>Local QR Scanner Bridge (XAMPP / PC Only)</option>
+                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>WhatsApp QR Scanner Bridge</option>
                   <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API</option>
                   <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>UltraMsg API (Cloud)</option>
                   <option value="twilio" <?= $waMode === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp API (Cloud)</option>
