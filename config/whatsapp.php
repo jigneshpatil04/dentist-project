@@ -13,8 +13,9 @@ define('WHATSAPP_SETTINGS_FILE', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data'
 
 function get_default_whatsapp_settings(): array
 {
+    $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
     return [
-        'mode' => 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => $isRender ? 'meta_cloud' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
         'bridge_url' => 'http://127.0.0.1:3001',
         'ultramsg_instance' => '',
@@ -28,6 +29,18 @@ function get_default_whatsapp_settings(): array
     ];
 }
 
+function normalize_runtime_whatsapp_settings(array $settings): array
+{
+    $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
+    if ($isRender && ($settings['mode'] ?? '') === 'local_bridge') {
+        $parsedHost = strtolower((string) parse_url((string) ($settings['bridge_url'] ?? ''), PHP_URL_HOST));
+        if (in_array($parsedHost, ['', '127.0.0.1', 'localhost', 'host.docker.internal'], true)) {
+            $settings['mode'] = 'meta_cloud';
+        }
+    }
+    return $settings;
+}
+
 function get_whatsapp_settings(): array
 {
     $defaults = get_default_whatsapp_settings();
@@ -38,13 +51,13 @@ function get_whatsapp_settings(): array
             if ($row && !empty($row['settings_json'])) {
                 $decoded = json_decode((string) $row['settings_json'], true);
                 if (is_array($decoded)) {
-                    return array_merge($defaults, $decoded);
+                    return normalize_runtime_whatsapp_settings(array_merge($defaults, $decoded));
                 }
             } elseif (file_exists(WHATSAPP_SETTINGS_FILE)) {
                 $rawFile = file_get_contents(WHATSAPP_SETTINGS_FILE);
                 $decodedFile = is_string($rawFile) ? json_decode($rawFile, true) : null;
                 if (is_array($decodedFile)) {
-                    $merged = array_merge($defaults, $decodedFile);
+                    $merged = normalize_runtime_whatsapp_settings(array_merge($defaults, $decodedFile));
                     $ins = $pdo->prepare(
                         'INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)
                          ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)'
@@ -59,17 +72,17 @@ function get_whatsapp_settings(): array
     }
 
     if (!file_exists(WHATSAPP_SETTINGS_FILE)) {
-        return $defaults;
+        return normalize_runtime_whatsapp_settings($defaults);
     }
     $raw = file_get_contents(WHATSAPP_SETTINGS_FILE);
     if ($raw === false || trim($raw) === '') {
-        return $defaults;
+        return normalize_runtime_whatsapp_settings($defaults);
     }
     $decoded = json_decode($raw, true);
     if (!is_array($decoded)) {
-        return $defaults;
+        return normalize_runtime_whatsapp_settings($defaults);
     }
-    return array_merge($defaults, $decoded);
+    return normalize_runtime_whatsapp_settings(array_merge($defaults, $decoded));
 }
 
 function save_whatsapp_settings(array $input): bool
@@ -365,7 +378,13 @@ function ensure_local_bridge_running(string $bridgeUrl = 'http://127.0.0.1:3001'
     $nodeBin = find_node_executable();
 
     if ($nodeBin === '' || !is_file($serverScript)) {
-        $status['startError'] = 'Node.js or whatsapp-service/server.js was not found.';
+        if (getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '') {
+            $status['startError'] = 'Local PC QR Scanner is only available on local XAMPP/PC. Switch "WhatsApp Sending Mode" above to Meta WhatsApp Cloud API or Manual WhatsApp Web Tab (No API) and click Save WhatsApp Settings.';
+        } elseif (is_file('/.dockerenv')) {
+            $status['startError'] = 'WhatsApp scanner bridge is not running on your Windows PC. Run whatsapp-service\\start-whatsapp.bat on your PC and click Retry Scanner, or switch mode above.';
+        } else {
+            $status['startError'] = 'Node.js or whatsapp-service/server.js was not found.';
+        }
         return $status;
     }
 
