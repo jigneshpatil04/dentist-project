@@ -1,7 +1,8 @@
 FROM php:8.3-apache
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+    DBUS_SESSION_BUS_ADDRESS=/dev/null
 
 RUN apt-get update && apt-get install -y \
     git unzip libzip-dev libpng-dev \
@@ -11,6 +12,7 @@ RUN apt-get update && apt-get install -y \
     pdo_mysql mbstring zip exif pcntl bcmath gd \
     && a2enmod rewrite \
     && sed -ri '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf \
+    && printf '<IfModule mpm_prefork_module>\n\tStartServers 1\n\tMinSpareServers 1\n\tMaxSpareServers 2\n\tMaxRequestWorkers 10\n\tMaxConnectionsPerChild 500\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

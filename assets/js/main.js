@@ -475,11 +475,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const secs = Number(data.initializingSeconds || 0);
         const stepText = data.detail || (data.starting ? 'Starting WhatsApp service...' : 'Preparing WhatsApp Web link');
-        const subText = secs >= 15
+        const subText = secs >= 60
           ? `${stepText} (${secs}s elapsed) — if this stays stuck, click Generate Fresh QR.`
           : `${stepText}${secs > 0 ? ` (${secs}s)` : ''}`;
         renderLoadingBox('Generating Fresh QR Code...', subText, stepText);
-        scheduleNextPoll(600);
+        scheduleNextPoll(1000);
       } catch (_) {
         scheduleNextPoll(1200);
       }

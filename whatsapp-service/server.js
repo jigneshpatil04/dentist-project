@@ -239,8 +239,11 @@ function createAndStartClient() {
     if (!fs.existsSync(HTTP_CACHE_DIR)) fs.mkdirSync(HTTP_CACHE_DIR, { recursive: true });
   } catch (_) {}
   const executablePath = findBrowserExecutable();
+  const isLinux = process.platform !== 'win32';
   const puppeteerOpts = {
     headless: true,
+    timeout: 90000,
+    protocolTimeout: 120000,
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -266,7 +269,9 @@ function createAndStartClient() {
       '--use-mock-keychain',
       '--disable-sync',
       '--mute-audio',
-      '--disable-features=TranslateUI',
+      '--disable-features=site-per-process,TranslateUI',
+      '--js-flags=--max-old-space-size=256',
+      ...(isLinux ? ['--no-zygote', '--renderer-process-limit=1'] : []),
       `--disk-cache-dir=${HTTP_CACHE_DIR}`,
     ],
   };
@@ -289,21 +294,21 @@ function createAndStartClient() {
     puppeteer: puppeteerOpts,
     qrMaxRetries: 0,
     takeoverOnConflict: true,
-    authTimeoutMs: 30000,
+    authTimeoutMs: 90000,
   });
 
   client = c;
 
   initWatchdogTimer = setTimeout(async () => {
     if (client !== c || (state.status !== 'initializing')) return;
-    console.warn('[WhatsApp] QR/session initialization timed out after 40s.');
+    console.warn('[WhatsApp] QR/session initialization timed out after 120s.');
     state.status = 'error';
     state.detail = 'Timed out connecting to WhatsApp Web.';
     state.lastError = 'Timed out waiting for WhatsApp Web QR code. Check your internet connection and click Generate Fresh QR.';
     client = null;
     await destroyClientFast(c, 2000);
     notifyReadyWaiters(false, state.lastError);
-  }, 40000);
+  }, 120000);
 
   c.on('loading_screen', (percent) => {
     if (client !== c) return;
