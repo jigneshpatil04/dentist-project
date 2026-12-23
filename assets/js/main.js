@@ -179,10 +179,10 @@ document.addEventListener('DOMContentLoaded', () => {
     dateInput.value = `${yyyy}-${mm}-${dd}`;
   }
 
-  // 6. Staff Portal: Build & Launch WhatsApp URL only in manual ('web' / 'desktop') modes
+  // 6. Staff Portal: Background WhatsApp sending (never auto-open new WhatsApp tab on button click)
   const waModeContainer = document.querySelector('[data-wa-mode]');
   const activeWaMode = waModeContainer ? waModeContainer.getAttribute('data-wa-mode') : 'local_bridge';
-  const isBackgroundWaMode = ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio'].includes(activeWaMode);
+  const isBackgroundWaMode = ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio'].includes(activeWaMode);
 
   const buildRowWhatsappUrl = (row) => {
     if (!row) return '';
@@ -229,24 +229,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   document.querySelectorAll('.js-appt-form').forEach((form) => {
-    form.addEventListener('submit', (e) => {
-      if (isBackgroundWaMode) return; // Server sends in the background without opening WhatsApp
-
-      const submitter = e.submitter;
-      const isQuickConfirm = submitter && submitter.classList.contains('js-confirm-wa-btn');
-      const statusVal = form.querySelector('.js-appt-status')?.value;
-
-      if (isQuickConfirm || statusVal === 'Confirmed') {
-        const row = form.closest('[data-appt-row]');
-        const waUrl = buildRowWhatsappUrl(row);
-        if (waUrl) {
-          if (activeWaMode === 'desktop') {
-            window.location.href = waUrl;
-          } else {
-            window.open(waUrl, '_blank', 'noopener');
-          }
-        }
-      }
+    form.addEventListener('submit', () => {
+      // Confirm / Save / WhatsApp actions submit to the server for background sending without opening a new tab.
     });
   });
 

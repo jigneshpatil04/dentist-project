@@ -421,6 +421,18 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
             $apiResult = null;
             if (is_whatsapp_api_mode($waMode)) {
                 $apiResult = send_whatsapp_via_api($waPhone, $waMessage, $waSettings);
+            } else {
+                // Even if mode was left on 'web', check if local bridge is already connected on PC; otherwise prompt to set API Key
+                $localBridge = get_local_bridge_status($bridgeUrl);
+                if (!empty($localBridge['running']) && ($localBridge['status'] ?? '') === 'ready') {
+                    $apiResult = send_whatsapp_via_api($waPhone, $waMessage, array_merge($waSettings, ['mode' => 'local_bridge']));
+                } elseif ($isResendWhatsapp) {
+                    $apiResult = [
+                        'ok' => false,
+                        'provider' => 'Background WhatsApp',
+                        'detail' => 'To send WhatsApp messages in the background without opening a tab, enter your WhatsApp API Key / Meta Cloud API / UltraMsg credentials in WhatsApp Setup.',
+                    ];
+                }
             }
 
             $_SESSION['last_confirmed_whatsapp'] = [
@@ -1043,7 +1055,7 @@ require_once __DIR__ . '/includes/header.php';
           <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
             <?php if ($apiRes === null || !$apiRes['ok']): ?>
               <a href="admin.php?page=scanner" class="btn btn-primary btn-sm">
-                Scan QR to Connect
+                Configure WhatsApp Setup
               </a>
               <?php if (!empty($lastConfirmedWhatsapp['web_url'])): ?>
                 <a href="<?= h($lastConfirmedWhatsapp['web_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
@@ -1215,28 +1227,17 @@ require_once __DIR__ . '/includes/header.php';
                             >
                               <?= h(t('Confirm')) ?>
                             </button>
-                          <?php elseif (($appt['status'] ?? '') === 'Confirmed' && $waPhone !== '' && is_whatsapp_api_mode($waMode)): ?>
+                          <?php elseif (($appt['status'] ?? '') === 'Confirmed' && $waPhone !== ''): ?>
                             <button
                               type="submit"
                               name="resend_whatsapp"
                               value="1"
                               class="btn btn-sm"
                               style="background:#e6f6ec; color:#156e3a; border-color:#9ed8b6;"
-                              title="Send updated date & time on WhatsApp in background"
+                              title="Send updated date & time to patient WhatsApp in background"
                             >
-                              <?= h(t('Send WhatsApp')) ?>
+                              <?= h(t('WhatsApp')) ?>
                             </button>
-                          <?php elseif ($waUrl !== '' && ($appt['status'] ?? '') !== 'Completed'): ?>
-                            <a
-                              href="<?= h($waUrl) ?>"
-                              target="<?= $waMode === 'desktop' ? '_self' : '_blank' ?>"
-                              rel="noopener"
-                              class="btn btn-sm js-open-wa-link"
-                              style="background:#e6f6ec; color:#156e3a; border-color:#9ed8b6;"
-                              title="Send updated date & time on WhatsApp"
-                            >
-                              WhatsApp
-                            </a>
                           <?php endif; ?>
 
                           <button
