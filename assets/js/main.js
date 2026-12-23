@@ -179,7 +179,24 @@ document.addEventListener('DOMContentLoaded', () => {
     dateInput.value = `${yyyy}-${mm}-${dd}`;
   }
 
-  // 6. Staff Portal: Background WhatsApp sending (never auto-open new WhatsApp tab on button click)
+  // 6. Staff Portal: Background WhatsApp sending & mode-panel auto-expand
+  const waModeSelect = document.getElementById('waModeSelect');
+  if (waModeSelect) {
+    const syncWaPanels = () => {
+      const m = waModeSelect.value;
+      const map = {
+        api_key: document.getElementById('waSectionApiKey'),
+        meta_cloud: document.getElementById('waSectionMeta'),
+        ultramsg: document.getElementById('waSectionAlt'),
+        twilio: document.getElementById('waSectionAlt'),
+        local_bridge: document.getElementById('waSectionTunnel'),
+      };
+      Object.values(map).forEach((el) => { if (el) el.open = false; });
+      if (map[m]) map[m].open = true;
+    };
+    waModeSelect.addEventListener('change', syncWaPanels);
+  }
+
   const waModeContainer = document.querySelector('[data-wa-mode]');
   const activeWaMode = waModeContainer ? waModeContainer.getAttribute('data-wa-mode') : 'local_bridge';
   const isBackgroundWaMode = ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio'].includes(activeWaMode);

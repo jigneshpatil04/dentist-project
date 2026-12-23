@@ -27,10 +27,23 @@ function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
     $envApiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
+    $envMetaToken = trim((string) (getenv('META_ACCESS_TOKEN') ?: ''));
+    $envMetaPhoneId = trim((string) (getenv('META_PHONE_NUMBER_ID') ?: ''));
+    $envUltraInst = trim((string) (getenv('ULTRAMSG_INSTANCE') ?: ''));
+    $envUltraTok = trim((string) (getenv('ULTRAMSG_TOKEN') ?: ''));
     $envBridge = rtrim(trim((string) (getenv('LUMINA_WA_BRIDGE_URL') ?: '')), '/');
-    $defaultMode = $envBridge !== ''
-        ? 'local_bridge'
-        : ($envApiKey !== '' ? 'api_key' : ($isRender ? 'web' : 'local_bridge'));
+
+    $defaultMode = $isRender ? 'api_key' : 'local_bridge';
+    if ($envBridge !== '') {
+        $defaultMode = 'local_bridge';
+    } elseif ($envApiKey !== '') {
+        $defaultMode = 'api_key';
+    } elseif ($envMetaToken !== '' && $envMetaPhoneId !== '') {
+        $defaultMode = 'meta_cloud';
+    } elseif ($envUltraInst !== '' && $envUltraTok !== '') {
+        $defaultMode = 'ultramsg';
+    }
+
     return [
         'mode' => $defaultMode, // 'local_bridge' | 'api_key' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
@@ -38,11 +51,11 @@ function get_default_whatsapp_settings(): array
         'whatsapp_api_key' => $envApiKey,
         'whatsapp_api_url' => trim((string) (getenv('WHATSAPP_API_URL') ?: '')),
         'whatsapp_phone_id' => trim((string) (getenv('WHATSAPP_PHONE_ID') ?: '')),
-        'ultramsg_instance' => '',
-        'ultramsg_token' => '',
-        'meta_phone_number_id' => '',
-        'meta_access_token' => '',
-        'meta_verify_token' => 'lumina_wa_verify_2026',
+        'ultramsg_instance' => $envUltraInst,
+        'ultramsg_token' => $envUltraTok,
+        'meta_phone_number_id' => $envMetaPhoneId,
+        'meta_access_token' => $envMetaToken,
+        'meta_verify_token' => trim((string) (getenv('META_VERIFY_TOKEN') ?: 'lumina_wa_verify_2026')) ?: 'lumina_wa_verify_2026',
         'twilio_sid' => '',
         'twilio_token' => '',
         'twilio_from' => '',
@@ -64,8 +77,25 @@ function normalize_runtime_whatsapp_settings(array $settings): array
         $settings['bridge_url'] = $envBridge;
     }
 
+    foreach ([
+        'whatsapp_api_key' => 'WHATSAPP_API_KEY',
+        'whatsapp_api_url' => 'WHATSAPP_API_URL',
+        'whatsapp_phone_id' => 'WHATSAPP_PHONE_ID',
+        'meta_phone_number_id' => 'META_PHONE_NUMBER_ID',
+        'meta_access_token' => 'META_ACCESS_TOKEN',
+        'ultramsg_instance' => 'ULTRAMSG_INSTANCE',
+        'ultramsg_token' => 'ULTRAMSG_TOKEN',
+    ] as $key => $envName) {
+        if (trim((string) ($settings[$key] ?? '')) === '') {
+            $val = trim((string) (getenv($envName) ?: ''));
+            if ($val !== '') {
+                $settings[$key] = $val;
+            }
+        }
+    }
+
     if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge' && !is_remote_bridge_url((string) ($settings['bridge_url'] ?? ''))) {
-        $settings['mode'] = 'web';
+        $settings['mode'] = 'api_key';
     }
     return $settings;
 }

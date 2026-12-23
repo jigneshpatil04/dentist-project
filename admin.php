@@ -809,12 +809,12 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="waModeSelect">WhatsApp Sending Mode</label>
                 <select id="waModeSelect" name="wa_mode" class="form-control">
-                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>WhatsApp Web / App Direct Send (Instant, Works on Render &amp; Mobile)</option>
-                  <option value="api_key" <?= $waMode === 'api_key' ? 'selected' : '' ?>>WhatsApp API Key (Auto-Forward Messages &amp; PDFs to Patients)</option>
-                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>WhatsApp QR Scanner Bridge (Local PC / XAMPP)</option>
-                  <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API</option>
-                  <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>UltraMsg API (Cloud)</option>
-                  <option value="twilio" <?= $waMode === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp API (Cloud)</option>
+                  <option value="api_key" <?= $waMode === 'api_key' ? 'selected' : '' ?>>Option 2: 24/7 Cloud Sending via WhatsApp API Key (Recommended for Live Hosting)</option>
+                  <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Option 2B: Meta WhatsApp Cloud API (Official Free Tier)</option>
+                  <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>Option 2C: UltraMsg Cloud QR API</option>
+                  <option value="twilio" <?= $waMode === 'twilio' ? 'selected' : '' ?>>Option 2D: Twilio WhatsApp API</option>
+                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>Option 1: WhatsApp QR Scanner Bridge (Local PC / Tunnel)</option>
+                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>Manual WhatsApp Web Link (No API)</option>
                 </select>
               </div>
 
@@ -824,24 +824,24 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             </div>
 
-            <div style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border); display:grid; gap:0.75rem;">
-              <div>
-                <strong style="color:var(--primary);">PC WhatsApp Tunnel URL (Connect Render Live Site to Your PC QR Scanner)</strong>
-                <p style="margin:0.2rem 0 0; font-size:0.84rem; color:var(--muted);">
-                  On your clinic PC, double-click <code>whatsapp-service\start-tunnel.bat</code>, copy the <code>https://....trycloudflare.com</code> URL it prints, select <strong>WhatsApp QR Scanner Bridge</strong> above, paste it below, and click Save. (Or keep <code>http://127.0.0.1:3001</code> when using XAMPP locally.)
+            <details id="waSectionTunnel" <?= $waMode === 'local_bridge' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Option 1: PC WhatsApp Tunnel URL (For Local PC QR Scanner)</summary>
+              <div style="display:grid; gap:0.75rem; margin-top:0.85rem;">
+                <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+                  On your clinic PC, double-click <code>whatsapp-service\start-tunnel.bat</code>, copy the <code>https://....trycloudflare.com</code> URL it prints, select <strong>Option 1: WhatsApp QR Scanner Bridge</strong> above, paste it below, and click Save. (Keep <code>http://127.0.0.1:3001</code> when using XAMPP locally.)
                 </p>
+                <div class="form-field">
+                  <label for="bridgeUrlInput">PC WhatsApp Bridge / Tunnel URL</label>
+                  <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" placeholder="https://xxxx.trycloudflare.com or http://127.0.0.1:3001" autocomplete="off" />
+                </div>
               </div>
-              <div class="form-field">
-                <label for="bridgeUrlInput">PC WhatsApp Bridge / Tunnel URL</label>
-                <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" placeholder="https://xxxx.trycloudflare.com or http://127.0.0.1:3001" autocomplete="off" />
-              </div>
-            </div>
+            </details>
 
-            <details <?= $waMode === 'api_key' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
-              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">WhatsApp API Key (Optional — Direct REST / Meta Bearer Forwarding)</summary>
+            <details id="waSectionApiKey" <?= $waMode === 'api_key' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Option 2: 24/7 Cloud Background Sending — WhatsApp API Key</summary>
               <div style="display:grid; gap:0.85rem; margin-top:0.85rem;">
                 <p style="margin:0; font-size:0.84rem; color:var(--muted);">
-                  Select <strong>WhatsApp API Key</strong> above, paste your WhatsApp API key and either your <strong>API Endpoint URL</strong> or <strong>Phone Number ID</strong>, and click Save. (Also supports <code>WHATSAPP_API_KEY</code> env var on Render.)
+                  Sends appointment confirmations and prescription PDFs <strong>24/7 in the background</strong> even when your PC is off. Paste your <strong>WhatsApp API Key</strong> and either your <strong>API Endpoint URL</strong> or <strong>Phone Number ID</strong> (Meta), then click Save.
                 </p>
                 <div class="form-grid">
                   <div class="form-field full">
@@ -849,7 +849,7 @@ require_once __DIR__ . '/includes/header.php';
                     <input type="password" id="whatsappApiKey" name="whatsapp_api_key" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_key'] ?? '')) ?>" placeholder="Paste your WhatsApp API key..." autocomplete="new-password" data-lpignore="true" />
                   </div>
                   <div class="form-field">
-                    <label for="whatsappApiUrl">WhatsApp API Endpoint URL (REST Webhook / Provider)</label>
+                    <label for="whatsappApiUrl">WhatsApp API Endpoint URL (REST Provider)</label>
                     <input type="url" id="whatsappApiUrl" name="whatsapp_api_url" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_url'] ?? '')) ?>" placeholder="https://api.your-provider.com/send" autocomplete="off" />
                   </div>
                   <div class="form-field">
@@ -860,8 +860,8 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             </details>
 
-            <details <?= $waMode === 'meta_cloud' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
-              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Meta WhatsApp Cloud API Credentials (Optional — Automatic Background Cloud Sending)</summary>
+            <details id="waSectionMeta" <?= $waMode === 'meta_cloud' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Option 2B: Meta WhatsApp Cloud API Credentials (Official Free Tier + Feedback Webhook)</summary>
               <div style="display:grid; gap:0.85rem; margin-top:0.85rem;">
                 <p style="margin:0; font-size:0.84rem; color:var(--muted);">
                   Get your Phone Number ID and Permanent Access Token from <strong>Meta for Developers → WhatsApp → API Setup</strong>. Sends confirmations, Rx PDFs, and receives feedback automatically on any host.
@@ -887,8 +887,8 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             </details>
 
-            <details <?= in_array($waMode, ['ultramsg', 'twilio'], true) ? 'open' : '' ?>>
-              <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary);">Alternative Providers (UltraMsg / Twilio)</summary>
+            <details id="waSectionAlt" <?= in_array($waMode, ['ultramsg', 'twilio'], true) ? 'open' : '' ?>>
+              <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary);">Option 2C / 2D: UltraMsg &amp; Twilio Credentials</summary>
               <div class="form-grid" style="margin-top:0.85rem;">
                 <div class="form-field">
                   <label for="ultramsgInstance">UltraMsg Instance ID</label>
