@@ -11,12 +11,23 @@ require_once __DIR__ . '/storage.php';
 
 define('WHATSAPP_SETTINGS_FILE', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'whatsapp-settings.json');
 
+function save_whatsapp_settings_db_row(PDO $pdo, array $settings): void
+{
+    $json = json_encode($settings, JSON_UNESCAPED_UNICODE) ?: '{}';
+    $chk = $pdo->query('SELECT 1 FROM whatsapp_settings WHERE id = 1 LIMIT 1')->fetchColumn();
+    if ($chk) {
+        $stmt = $pdo->prepare('UPDATE whatsapp_settings SET settings_json = :json WHERE id = 1');
+    } else {
+        $stmt = $pdo->prepare('INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)');
+    }
+    $stmt->execute([':json' => $json]);
+}
+
 function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
-    $hasLocalServer = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service' . DIRECTORY_SEPARATOR . 'server.js');
     return [
-        'mode' => ($isRender && !$hasLocalServer) ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => $isRender ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
         'bridge_url' => 'http://127.0.0.1:3001',
         'ultramsg_instance' => '',
@@ -34,8 +45,7 @@ function get_default_whatsapp_settings(): array
 function normalize_runtime_whatsapp_settings(array $settings): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
-    $hasLocalServer = is_file(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service' . DIRECTORY_SEPARATOR . 'server.js');
-    if ($isRender && !$hasLocalServer && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
+    if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
         $parsedHost = strtolower((string) parse_url((string) ($settings['bridge_url'] ?? ''), PHP_URL_HOST));
         if (in_array($parsedHost, ['', '127.0.0.1', 'localhost', 'host.docker.internal'], true)) {
             $settings['mode'] = 'web';
@@ -61,11 +71,7 @@ function get_whatsapp_settings(): array
                 $decodedFile = is_string($rawFile) ? json_decode($rawFile, true) : null;
                 if (is_array($decodedFile)) {
                     $merged = normalize_runtime_whatsapp_settings(array_merge($defaults, $decodedFile));
-                    $ins = $pdo->prepare(
-                        'INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)
-                         ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)'
-                    );
-                    $ins->execute([':json' => json_encode($merged, JSON_UNESCAPED_UNICODE) ?: '{}']);
+                    save_whatsapp_settings_db_row($pdo, $merged);
                     return $merged;
                 }
             }
@@ -119,11 +125,7 @@ function save_whatsapp_settings(array $input): bool
     $pdo = get_db_connection();
     if ($pdo !== null) {
         try {
-            $stmt = $pdo->prepare(
-                'INSERT INTO whatsapp_settings (id, settings_json) VALUES (1, :json)
-                 ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)'
-            );
-            $stmt->execute([':json' => json_encode($clean, JSON_UNESCAPED_UNICODE) ?: '{}']);
+            save_whatsapp_settings_db_row($pdo, $clean);
             $dbSaved = true;
         } catch (Throwable $e) {
             $dbSaved = false;

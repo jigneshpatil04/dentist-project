@@ -231,10 +231,9 @@ function get_dental_prescription_categories(): array
                 $rawFile = file_get_contents(PRESCRIPTION_CATEGORIES_FILE);
                 $decodedFile = is_string($rawFile) ? json_decode($rawFile, true) : null;
                 if (is_array($decodedFile) && !empty($decodedFile)) {
-                    $up = $pdo->prepare(
+                    $ins = $pdo->prepare(
                         'INSERT INTO prescription_categories (category_id, name, care_advice, medicines_json)
-                         VALUES (:category_id, :name, :care_advice, :medicines_json)
-                         ON DUPLICATE KEY UPDATE name = VALUES(name), care_advice = VALUES(care_advice), medicines_json = VALUES(medicines_json)'
+                         VALUES (:category_id, :name, :care_advice, :medicines_json)'
                     );
                     foreach ($decodedFile as $k => $catItem) {
                         if (!is_array($catItem)) {
@@ -244,12 +243,16 @@ function get_dental_prescription_categories(): array
                         if ($cid === '') {
                             continue;
                         }
-                        $up->execute([
-                            ':category_id' => $cid,
-                            ':name' => trim((string) ($catItem['name'] ?? $cid)) ?: $cid,
-                            ':care_advice' => trim((string) ($catItem['care_advice'] ?? '')),
-                            ':medicines_json' => json_encode((array) ($catItem['medicines'] ?? []), JSON_UNESCAPED_UNICODE) ?: '[]',
-                        ]);
+                        try {
+                            $ins->execute([
+                                ':category_id' => $cid,
+                                ':name' => trim((string) ($catItem['name'] ?? $cid)) ?: $cid,
+                                ':care_advice' => trim((string) ($catItem['care_advice'] ?? '')),
+                                ':medicines_json' => json_encode((array) ($catItem['medicines'] ?? []), JSON_UNESCAPED_UNICODE) ?: '[]',
+                            ]);
+                        } catch (Throwable $e) {
+                            // Ignore duplicate insert
+                        }
                     }
                     $rows = $pdo->query('SELECT * FROM prescription_categories')->fetchAll();
                 }
@@ -381,16 +384,26 @@ function save_dental_prescription_category(string $catId, array $input): bool
     $pdo = get_db_connection();
     if ($pdo !== null) {
         try {
-            $stmt = $pdo->prepare(
-                'INSERT INTO prescription_categories (category_id, name, care_advice, medicines_json)
-                 VALUES (:category_id, :name, :care_advice, :medicines_json)
-                 ON DUPLICATE KEY UPDATE name = VALUES(name), care_advice = VALUES(care_advice), medicines_json = VALUES(medicines_json)'
-            );
+            $medJson = json_encode($medicines, JSON_UNESCAPED_UNICODE) ?: '[]';
+            $chk = $pdo->prepare('SELECT 1 FROM prescription_categories WHERE category_id = :category_id LIMIT 1');
+            $chk->execute([':category_id' => $catId]);
+            if ($chk->fetchColumn()) {
+                $stmt = $pdo->prepare(
+                    'UPDATE prescription_categories
+                     SET name = :name, care_advice = :care_advice, medicines_json = :medicines_json
+                     WHERE category_id = :category_id'
+                );
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO prescription_categories (category_id, name, care_advice, medicines_json)
+                     VALUES (:category_id, :name, :care_advice, :medicines_json)'
+                );
+            }
             $stmt->execute([
                 ':category_id' => $catId,
                 ':name' => $name,
                 ':care_advice' => $careAdvice,
-                ':medicines_json' => json_encode($medicines, JSON_UNESCAPED_UNICODE) ?: '[]',
+                ':medicines_json' => $medJson,
             ]);
         } catch (Throwable $e) {
             // Keep writing JSON backup below
@@ -467,31 +480,11 @@ function read_prescriptions_json_file(): array
 
 function upsert_prescription_db_row(PDO $pdo, array $record): void
 {
-    $stmt = $pdo->prepare(
-        'INSERT INTO prescriptions
-         (rx_id, reference_code, visit_date, patient_name, phone, phone_display, doctor, category_id, category_name, status, tooth_notes, follow_up_date, medicines_json, instructions, pdf_filename, pdf_path, whatsapp_sent, created_at)
-         VALUES (:rx_id, :reference_code, :visit_date, :patient_name, :phone, :phone_display, :doctor, :category_id, :category_name, :status, :tooth_notes, :follow_up_date, :medicines_json, :instructions, :pdf_filename, :pdf_path, :whatsapp_sent, :created_at)
-         ON DUPLICATE KEY UPDATE
-           rx_id = VALUES(rx_id),
-           visit_date = VALUES(visit_date),
-           patient_name = VALUES(patient_name),
-           phone = VALUES(phone),
-           phone_display = VALUES(phone_display),
-           doctor = VALUES(doctor),
-           category_id = VALUES(category_id),
-           category_name = VALUES(category_name),
-           status = VALUES(status),
-           tooth_notes = VALUES(tooth_notes),
-           follow_up_date = VALUES(follow_up_date),
-           medicines_json = VALUES(medicines_json),
-           instructions = VALUES(instructions),
-           pdf_filename = VALUES(pdf_filename),
-           pdf_path = VALUES(pdf_path),
-           whatsapp_sent = VALUES(whatsapp_sent)'
-    );
-    $stmt->execute([
-        ':rx_id' => trim((string) ($record['rx_id'] ?? '')) ?: ('RX-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6))),
-        ':reference_code' => trim((string) ($record['reference_code'] ?? '')),
+    $ref = trim((string) ($record['reference_code'] ?? ''));
+    $rxId = trim((string) ($record['rx_id'] ?? '')) ?: ('RX-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6)));
+    $params = [
+        ':rx_id' => $rxId,
+        ':reference_code' => $ref,
         ':visit_date' => trim((string) ($record['date'] ?? '')),
         ':patient_name' => trim((string) ($record['patient_name'] ?? 'Patient')),
         ':phone' => trim((string) ($record['phone'] ?? '')),
@@ -507,8 +500,31 @@ function upsert_prescription_db_row(PDO $pdo, array $record): void
         ':pdf_filename' => trim((string) ($record['pdf_filename'] ?? '')),
         ':pdf_path' => trim((string) ($record['pdf_path'] ?? '')),
         ':whatsapp_sent' => !empty($record['whatsapp_sent']) ? 1 : 0,
-        ':created_at' => trim((string) ($record['created_at'] ?? '')) ?: date('Y-m-d H:i:s'),
-    ]);
+    ];
+
+    $chk = $pdo->prepare('SELECT 1 FROM prescriptions WHERE reference_code = :ref OR rx_id = :rx_id LIMIT 1');
+    $chk->execute([':ref' => $ref, ':rx_id' => $rxId]);
+
+    if ($chk->fetchColumn()) {
+        $stmt = $pdo->prepare(
+            'UPDATE prescriptions
+             SET rx_id = :rx_id, visit_date = :visit_date, patient_name = :patient_name, phone = :phone,
+                 phone_display = :phone_display, doctor = :doctor, category_id = :category_id, category_name = :category_name,
+                 status = :status, tooth_notes = :tooth_notes, follow_up_date = :follow_up_date, medicines_json = :medicines_json,
+                 instructions = :instructions, pdf_filename = :pdf_filename, pdf_path = :pdf_path, whatsapp_sent = :whatsapp_sent
+             WHERE reference_code = :reference_code OR rx_id = :rx_id_where'
+        );
+        $params[':rx_id_where'] = $rxId;
+    } else {
+        $stmt = $pdo->prepare(
+            'INSERT INTO prescriptions
+             (rx_id, reference_code, visit_date, patient_name, phone, phone_display, doctor, category_id, category_name, status, tooth_notes, follow_up_date, medicines_json, instructions, pdf_filename, pdf_path, whatsapp_sent, created_at)
+             VALUES (:rx_id, :reference_code, :visit_date, :patient_name, :phone, :phone_display, :doctor, :category_id, :category_name, :status, :tooth_notes, :follow_up_date, :medicines_json, :instructions, :pdf_filename, :pdf_path, :whatsapp_sent, :created_at)'
+        );
+        $params[':created_at'] = trim((string) ($record['created_at'] ?? '')) ?: date('Y-m-d H:i:s');
+    }
+
+    $stmt->execute($params);
 }
 
 function get_saved_prescriptions(): array

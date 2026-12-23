@@ -696,7 +696,13 @@ require_once __DIR__ . '/includes/header.php';
             </div>
             <a href="admin.php?page=appointments" class="btn btn-primary btn-sm">Manage All Appointments →</a>
           </div>
-          <div class="admin-table-scroll">
+          <?php if ($driver === 'json' && getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== ''): ?>
+          <div class="alert" style="margin:0 1.4rem 1rem; background:var(--warning-soft); border:1px solid #ead8aa; color:#6b4d12; font-size:0.88rem;">
+            <strong>Render Free Storage Notice:</strong> Appointments are currently saved in temporary container JSON (`Storage: JSON`), which resets when Render sleeps or redeploys. Add a free <strong>Render PostgreSQL</strong> database (`DATABASE_URL` in Render Environment) so all appointments stay saved permanently.
+          </div>
+        <?php endif; ?>
+
+        <div class="admin-table-scroll">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -777,7 +783,7 @@ require_once __DIR__ . '/includes/header.php';
             <span class="tag"><?= h($modeLabels[$waMode] ?? $waMode) ?></span>
           </div>
 
-          <form method="POST" action="admin.php" style="padding:1.25rem 1.4rem; display:grid; gap:1rem;">
+          <form method="POST" action="admin.php" autocomplete="off" style="padding:1.25rem 1.4rem; display:grid; gap:1rem;">
             <input type="hidden" name="action" value="save_wa_settings" />
             <input type="hidden" name="return_page" value="scanner" />
 
@@ -785,8 +791,8 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="waModeSelect">WhatsApp Sending Mode</label>
                 <select id="waModeSelect" name="wa_mode" class="form-control">
-                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>Manual WhatsApp Web Tab (No API)</option>
-                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>WhatsApp QR Scanner Bridge</option>
+                  <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>WhatsApp Web / App Direct Send (Instant, Works on Render &amp; Mobile)</option>
+                  <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>WhatsApp QR Scanner Bridge (Local PC / XAMPP)</option>
                   <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API</option>
                   <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>UltraMsg API (Cloud)</option>
                   <option value="twilio" <?= $waMode === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp API (Cloud)</option>
@@ -799,59 +805,59 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             </div>
 
-            <div style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border); display:grid; gap:0.85rem;">
-              <div>
-                <strong style="color:var(--primary);">Meta WhatsApp Cloud API Credentials (For Live Shared / Cloud Hosting)</strong>
-                <p style="margin:0.2rem 0 0; font-size:0.84rem; color:var(--muted);">
-                  Get your Phone Number ID and Permanent Access Token from <strong>Meta for Developers → WhatsApp → API Setup</strong>. Sends confirmations, Rx PDFs, and receives feedback automatically on any PHP host.
+            <details <?= $waMode === 'meta_cloud' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Meta WhatsApp Cloud API Credentials (Optional — Automatic Background Cloud Sending)</summary>
+              <div style="display:grid; gap:0.85rem; margin-top:0.85rem;">
+                <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+                  Get your Phone Number ID and Permanent Access Token from <strong>Meta for Developers → WhatsApp → API Setup</strong>. Sends confirmations, Rx PDFs, and receives feedback automatically on any host.
                 </p>
-              </div>
-              <div class="form-grid">
-                <div class="form-field">
-                  <label for="metaPhoneId">Meta Phone Number ID</label>
-                  <input type="text" id="metaPhoneId" name="meta_phone_number_id" class="form-control" value="<?= h((string) ($waSettings['meta_phone_number_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" />
+                <div class="form-grid">
+                  <div class="form-field">
+                    <label for="metaPhoneId">Meta Phone Number ID</label>
+                    <input type="text" id="metaPhoneId" name="meta_phone_number_id" class="form-control" value="<?= h((string) ($waSettings['meta_phone_number_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" autocomplete="off" data-lpignore="true" />
+                  </div>
+                  <div class="form-field">
+                    <label for="metaVerifyToken">Webhook Verify Token (for Feedback Replies)</label>
+                    <input type="text" id="metaVerifyToken" name="meta_verify_token" class="form-control" value="<?= h((string) ($waSettings['meta_verify_token'] ?? 'lumina_wa_verify_2026')) ?>" autocomplete="off" />
+                  </div>
+                  <div class="form-field full">
+                    <label for="metaAccessToken">Meta Permanent Access Token</label>
+                    <input type="password" id="metaAccessToken" name="meta_access_token" class="form-control" value="<?= h((string) ($waSettings['meta_access_token'] ?? '')) ?>" placeholder="EAA..." autocomplete="new-password" data-lpignore="true" />
+                  </div>
                 </div>
-                <div class="form-field">
-                  <label for="metaVerifyToken">Webhook Verify Token (for Feedback Replies)</label>
-                  <input type="text" id="metaVerifyToken" name="meta_verify_token" class="form-control" value="<?= h((string) ($waSettings['meta_verify_token'] ?? 'lumina_wa_verify_2026')) ?>" />
-                </div>
-                <div class="form-field full">
-                  <label for="metaAccessToken">Meta Permanent Access Token</label>
-                  <input type="password" id="metaAccessToken" name="meta_access_token" class="form-control" value="<?= h((string) ($waSettings['meta_access_token'] ?? '')) ?>" placeholder="EAA..." autocomplete="off" />
+                <div style="font-size:0.82rem; color:var(--muted);">
+                  <strong>Webhook Callback URL (paste in Meta App → WhatsApp → Configuration):</strong>
+                  <code style="display:inline-block; margin-top:0.25rem; word-break:break-all;"><?= h($webhookUrl) ?></code>
                 </div>
               </div>
-              <div style="font-size:0.82rem; color:var(--muted);">
-                <strong>Webhook Callback URL (paste in Meta App → WhatsApp → Configuration):</strong>
-                <code style="display:inline-block; margin-top:0.25rem; word-break:break-all;"><?= h($webhookUrl) ?></code>
-              </div>
-            </div>
+            </details>
 
-            <details>
+            <details <?= in_array($waMode, ['ultramsg', 'twilio'], true) ? 'open' : '' ?>>
               <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary);">Alternative Providers (UltraMsg / Twilio / Local Bridge URL)</summary>
               <div class="form-grid" style="margin-top:0.85rem;">
                 <div class="form-field">
                   <label for="ultramsgInstance">UltraMsg Instance ID</label>
-                  <input type="text" id="ultramsgInstance" name="ultramsg_instance" class="form-control" value="<?= h((string) ($waSettings['ultramsg_instance'] ?? '')) ?>" />
+                  <input type="text" id="ultramsgInstance" name="ultramsg_instance" class="form-control" value="<?= h((string) ($waSettings['ultramsg_instance'] ?? '')) ?>" autocomplete="off" />
                 </div>
                 <div class="form-field">
                   <label for="ultramsgToken">UltraMsg Token</label>
-                  <input type="password" id="ultramsgToken" name="ultramsg_token" class="form-control" value="<?= h((string) ($waSettings['ultramsg_token'] ?? '')) ?>" autocomplete="off" />
+                  <input type="password" id="ultramsgToken" name="ultramsg_token" class="form-control" value="<?= h((string) ($waSettings['ultramsg_token'] ?? '')) ?>" autocomplete="new-password" data-lpignore="true" />
                 </div>
                 <div class="form-field">
                   <label for="twilioSid">Twilio Account SID</label>
-                  <input type="text" id="twilioSid" name="twilio_sid" class="form-control" value="<?= h((string) ($waSettings['twilio_sid'] ?? '')) ?>" />
+                  <input type="text" id="twilioSid" name="twilio_sid" class="form-control" value="<?= h((string) ($waSettings['twilio_sid'] ?? '')) ?>" autocomplete="off" />
                 </div>
                 <div class="form-field">
                   <label for="twilioToken">Twilio Auth Token</label>
-                  <input type="password" id="twilioToken" name="twilio_token" class="form-control" value="<?= h((string) ($waSettings['twilio_token'] ?? '')) ?>" autocomplete="off" />
+                  <input type="password" id="twilioToken" name="twilio_token" class="form-control" value="<?= h((string) ($waSettings['twilio_token'] ?? '')) ?>" autocomplete="new-password" data-lpignore="true" />
                 </div>
                 <div class="form-field">
                   <label for="twilioFrom">Twilio WhatsApp From</label>
-                  <input type="text" id="twilioFrom" name="twilio_from" class="form-control" value="<?= h((string) ($waSettings['twilio_from'] ?? '')) ?>" placeholder="+14155238886" />
+                  <input type="text" id="twilioFrom" name="twilio_from" class="form-control" value="<?= h((string) ($waSettings['twilio_from'] ?? '')) ?>" placeholder="+14155238886" autocomplete="off" />
                 </div>
                 <div class="form-field">
                   <label for="bridgeUrlInput">Local Bridge URL (PC Only)</label>
-                  <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" />
+                  <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" autocomplete="off" />
                 </div>
               </div>
             </details>
@@ -1057,6 +1063,12 @@ require_once __DIR__ . '/includes/header.php';
             />
           </div>
         </div>
+
+        <?php if ($driver === 'json' && getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== ''): ?>
+          <div class="alert" style="margin:0 1.4rem 1rem; background:var(--warning-soft); border:1px solid #ead8aa; color:#6b4d12; font-size:0.88rem;">
+            <strong>Render Free Storage Notice:</strong> Appointments are currently saved in temporary container JSON (`Storage: JSON`), which resets when Render sleeps or redeploys. Add a free <strong>Render PostgreSQL</strong> database (`DATABASE_URL` in Render Environment) so all appointments stay saved permanently.
+          </div>
+        <?php endif; ?>
 
         <div class="admin-table-scroll">
           <table class="admin-table">

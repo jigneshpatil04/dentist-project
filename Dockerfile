@@ -6,10 +6,10 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
 
 RUN apt-get update && apt-get install -y \
     git unzip libzip-dev libpng-dev \
-    libonig-dev libxml2-dev \
+    libonig-dev libxml2-dev libpq-dev \
     nodejs npm chromium \
     && docker-php-ext-install \
-    pdo_mysql mbstring zip exif pcntl bcmath gd \
+    pdo_mysql pdo_pgsql mbstring zip exif pcntl bcmath gd \
     && a2enmod rewrite \
     && sed -ri '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf \
     && printf '<IfModule mpm_prefork_module>\n\tStartServers 1\n\tMinSpareServers 1\n\tMaxSpareServers 2\n\tMaxRequestWorkers 10\n\tMaxConnectionsPerChild 500\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf \

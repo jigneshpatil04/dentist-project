@@ -32,7 +32,7 @@ if (!defined('DB_PASS')) {
 define('DATA_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data');
 
 /**
- * Ensures all application tables exist inside the connected MySQL database.
+ * Ensures all application tables exist inside the connected MySQL or PostgreSQL database.
  */
 function ensure_mysql_schema(PDO $pdo): void
 {
@@ -42,88 +42,163 @@ function ensure_mysql_schema(PDO $pdo): void
     }
     $initialized = true;
 
-    $queries = [
-        "CREATE TABLE IF NOT EXISTS `appointments` (
-            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `reference_code` VARCHAR(20) NOT NULL,
-            `patient_name` VARCHAR(120) NOT NULL,
-            `phone` VARCHAR(40) NOT NULL,
-            `email` VARCHAR(160) NOT NULL,
-            `service` VARCHAR(120) NOT NULL,
-            `doctor` VARCHAR(120) DEFAULT 'Any Available Dentist',
-            `preferred_date` DATE NOT NULL,
-            `preferred_time` VARCHAR(30) NOT NULL,
-            `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
-            `gender` VARCHAR(20) NULL,
-            `notes` TEXT NULL,
-            `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
-            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`),
-            UNIQUE KEY `uniq_reference_code` (`reference_code`),
-            KEY `idx_preferred_date` (`preferred_date`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-        "CREATE TABLE IF NOT EXISTS `contact_messages` (
-            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `full_name` VARCHAR(120) NOT NULL,
-            `email` VARCHAR(160) NOT NULL,
-            `phone` VARCHAR(40) NULL,
-            `subject` VARCHAR(160) NOT NULL,
-            `message` TEXT NOT NULL,
-            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-        "CREATE TABLE IF NOT EXISTS `patient_feedback` (
-            `id` VARCHAR(40) NOT NULL,
-            `reference_code` VARCHAR(20) NOT NULL DEFAULT '',
-            `patient_name` VARCHAR(120) NOT NULL DEFAULT 'Patient',
-            `phone` VARCHAR(40) NOT NULL DEFAULT '',
-            `doctor` VARCHAR(120) NOT NULL DEFAULT '',
-            `category_name` VARCHAR(120) NOT NULL DEFAULT '',
-            `rating` TINYINT UNSIGNED NOT NULL DEFAULT 5,
-            `comment` TEXT NULL,
-            `source` VARCHAR(40) NOT NULL DEFAULT 'whatsapp',
-            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`),
-            KEY `idx_feedback_created` (`created_at`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-        "CREATE TABLE IF NOT EXISTS `prescriptions` (
-            `rx_id` VARCHAR(32) NOT NULL,
-            `reference_code` VARCHAR(20) NOT NULL,
-            `visit_date` VARCHAR(30) NOT NULL DEFAULT '',
-            `patient_name` VARCHAR(120) NOT NULL,
-            `phone` VARCHAR(40) NOT NULL DEFAULT '',
-            `phone_display` VARCHAR(40) NOT NULL DEFAULT '',
-            `doctor` VARCHAR(120) NOT NULL DEFAULT '',
-            `category_id` VARCHAR(64) NOT NULL DEFAULT '',
-            `category_name` VARCHAR(120) NOT NULL DEFAULT '',
-            `status` VARCHAR(40) NOT NULL DEFAULT 'Completed',
-            `tooth_notes` TEXT NULL,
-            `follow_up_date` VARCHAR(30) NOT NULL DEFAULT '',
-            `medicines_json` LONGTEXT NOT NULL,
-            `instructions` TEXT NULL,
-            `pdf_filename` VARCHAR(255) NOT NULL DEFAULT '',
-            `pdf_path` VARCHAR(255) NOT NULL DEFAULT '',
-            `whatsapp_sent` TINYINT(1) NOT NULL DEFAULT 0,
-            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (`rx_id`),
-            UNIQUE KEY `uniq_rx_ref` (`reference_code`),
-            KEY `idx_rx_created` (`created_at`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-        "CREATE TABLE IF NOT EXISTS `prescription_categories` (
-            `category_id` VARCHAR(64) NOT NULL,
-            `name` VARCHAR(120) NOT NULL,
-            `care_advice` TEXT NULL,
-            `medicines_json` LONGTEXT NOT NULL,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (`category_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-        "CREATE TABLE IF NOT EXISTS `whatsapp_settings` (
-            `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
-            `settings_json` LONGTEXT NOT NULL,
-            `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (`id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-    ];
+    $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    if ($driver === 'pgsql') {
+        $queries = [
+            "CREATE TABLE IF NOT EXISTS appointments (
+                id SERIAL PRIMARY KEY,
+                reference_code VARCHAR(20) NOT NULL UNIQUE,
+                patient_name VARCHAR(120) NOT NULL,
+                phone VARCHAR(40) NOT NULL,
+                email VARCHAR(160) NOT NULL,
+                service VARCHAR(120) NOT NULL,
+                doctor VARCHAR(120) DEFAULT 'Any Available Dentist',
+                preferred_date DATE NOT NULL,
+                preferred_time VARCHAR(30) NOT NULL,
+                visit_type VARCHAR(30) NOT NULL DEFAULT 'New Patient',
+                gender VARCHAR(20) NULL,
+                notes TEXT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Pending',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+            "CREATE TABLE IF NOT EXISTS contact_messages (
+                id SERIAL PRIMARY KEY,
+                full_name VARCHAR(120) NOT NULL,
+                email VARCHAR(160) NOT NULL,
+                phone VARCHAR(40) NULL,
+                subject VARCHAR(160) NOT NULL,
+                message TEXT NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+            "CREATE TABLE IF NOT EXISTS patient_feedback (
+                id VARCHAR(40) PRIMARY KEY,
+                reference_code VARCHAR(20) NOT NULL DEFAULT '',
+                patient_name VARCHAR(120) NOT NULL DEFAULT 'Patient',
+                phone VARCHAR(40) NOT NULL DEFAULT '',
+                doctor VARCHAR(120) NOT NULL DEFAULT '',
+                category_name VARCHAR(120) NOT NULL DEFAULT '',
+                rating SMALLINT NOT NULL DEFAULT 5,
+                comment TEXT NULL,
+                source VARCHAR(40) NOT NULL DEFAULT 'whatsapp',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+            "CREATE TABLE IF NOT EXISTS prescriptions (
+                rx_id VARCHAR(32) PRIMARY KEY,
+                reference_code VARCHAR(20) NOT NULL UNIQUE,
+                visit_date VARCHAR(30) NOT NULL DEFAULT '',
+                patient_name VARCHAR(120) NOT NULL,
+                phone VARCHAR(40) NOT NULL DEFAULT '',
+                phone_display VARCHAR(40) NOT NULL DEFAULT '',
+                doctor VARCHAR(120) NOT NULL DEFAULT '',
+                category_id VARCHAR(64) NOT NULL DEFAULT '',
+                category_name VARCHAR(120) NOT NULL DEFAULT '',
+                status VARCHAR(40) NOT NULL DEFAULT 'Completed',
+                tooth_notes TEXT NULL,
+                follow_up_date VARCHAR(30) NOT NULL DEFAULT '',
+                medicines_json TEXT NOT NULL,
+                instructions TEXT NULL,
+                pdf_filename VARCHAR(255) NOT NULL DEFAULT '',
+                pdf_path VARCHAR(255) NOT NULL DEFAULT '',
+                whatsapp_sent SMALLINT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+            "CREATE TABLE IF NOT EXISTS prescription_categories (
+                category_id VARCHAR(64) PRIMARY KEY,
+                name VARCHAR(120) NOT NULL,
+                care_advice TEXT NULL,
+                medicines_json TEXT NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+            "CREATE TABLE IF NOT EXISTS whatsapp_settings (
+                id SMALLINT PRIMARY KEY DEFAULT 1,
+                settings_json TEXT NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
+        ];
+    } else {
+        $queries = [
+            "CREATE TABLE IF NOT EXISTS `appointments` (
+                `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `reference_code` VARCHAR(20) NOT NULL,
+                `patient_name` VARCHAR(120) NOT NULL,
+                `phone` VARCHAR(40) NOT NULL,
+                `email` VARCHAR(160) NOT NULL,
+                `service` VARCHAR(120) NOT NULL,
+                `doctor` VARCHAR(120) DEFAULT 'Any Available Dentist',
+                `preferred_date` DATE NOT NULL,
+                `preferred_time` VARCHAR(30) NOT NULL,
+                `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
+                `gender` VARCHAR(20) NULL,
+                `notes` TEXT NULL,
+                `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
+                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_reference_code` (`reference_code`),
+                KEY `idx_preferred_date` (`preferred_date`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `contact_messages` (
+                `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `full_name` VARCHAR(120) NOT NULL,
+                `email` VARCHAR(160) NOT NULL,
+                `phone` VARCHAR(40) NULL,
+                `subject` VARCHAR(160) NOT NULL,
+                `message` TEXT NOT NULL,
+                `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `patient_feedback` (
+                `id` VARCHAR(40) NOT NULL,
+                `reference_code` VARCHAR(20) NOT NULL DEFAULT '',
+                `patient_name` VARCHAR(120) NOT NULL DEFAULT 'Patient',
+                `phone` VARCHAR(40) NOT NULL DEFAULT '',
+                `doctor` VARCHAR(120) NOT NULL DEFAULT '',
+                `category_name` VARCHAR(120) NOT NULL DEFAULT '',
+                `rating` TINYINT UNSIGNED NOT NULL DEFAULT 5,
+                `comment` TEXT NULL,
+                `source` VARCHAR(40) NOT NULL DEFAULT 'whatsapp',
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_feedback_created` (`created_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `prescriptions` (
+                `rx_id` VARCHAR(32) NOT NULL,
+                `reference_code` VARCHAR(20) NOT NULL,
+                `visit_date` VARCHAR(30) NOT NULL DEFAULT '',
+                `patient_name` VARCHAR(120) NOT NULL,
+                `phone` VARCHAR(40) NOT NULL DEFAULT '',
+                `phone_display` VARCHAR(40) NOT NULL DEFAULT '',
+                `doctor` VARCHAR(120) NOT NULL DEFAULT '',
+                `category_id` VARCHAR(64) NOT NULL DEFAULT '',
+                `category_name` VARCHAR(120) NOT NULL DEFAULT '',
+                `status` VARCHAR(40) NOT NULL DEFAULT 'Completed',
+                `tooth_notes` TEXT NULL,
+                `follow_up_date` VARCHAR(30) NOT NULL DEFAULT '',
+                `medicines_json` LONGTEXT NOT NULL,
+                `instructions` TEXT NULL,
+                `pdf_filename` VARCHAR(255) NOT NULL DEFAULT '',
+                `pdf_path` VARCHAR(255) NOT NULL DEFAULT '',
+                `whatsapp_sent` TINYINT(1) NOT NULL DEFAULT 0,
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`rx_id`),
+                UNIQUE KEY `uniq_rx_ref` (`reference_code`),
+                KEY `idx_rx_created` (`created_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `prescription_categories` (
+                `category_id` VARCHAR(64) NOT NULL,
+                `name` VARCHAR(120) NOT NULL,
+                `care_advice` TEXT NULL,
+                `medicines_json` LONGTEXT NOT NULL,
+                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`category_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `whatsapp_settings` (
+                `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+                `settings_json` LONGTEXT NOT NULL,
+                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        ];
+    }
 
     foreach ($queries as $sql) {
         try {
@@ -135,7 +210,7 @@ function ensure_mysql_schema(PDO $pdo): void
 }
 
 /**
- * Returns a PDO instance if MySQL and the lumina_dental database are reachable, or null otherwise.
+ * Returns a PDO instance if PostgreSQL (DATABASE_URL) or MySQL is reachable, or null otherwise.
  */
 function get_db_connection(): ?PDO
 {
@@ -146,6 +221,48 @@ function get_db_connection(): ?PDO
         return $pdo;
     }
     $checked = true;
+
+    $dbUrl = getenv('DATABASE_URL');
+    if (is_string($dbUrl) && trim($dbUrl) !== '') {
+        $parts = parse_url(trim($dbUrl));
+        if (is_array($parts) && !empty($parts['host'])) {
+            $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+            $host = (string) $parts['host'];
+            $dbName = ltrim((string) ($parts['path'] ?? ''), '/');
+            $user = isset($parts['user']) ? rawurldecode((string) $parts['user']) : '';
+            $pass = isset($parts['pass']) ? rawurldecode((string) $parts['pass']) : '';
+
+            if (in_array($scheme, ['postgres', 'postgresql'], true) && extension_loaded('pdo_pgsql')) {
+                try {
+                    $port = (string) ($parts['port'] ?? '5432');
+                    $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $dbName);
+                    $pdo = new PDO($dsn, $user, $pass, [
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_TIMEOUT => 4,
+                    ]);
+                    ensure_mysql_schema($pdo);
+                    return $pdo;
+                } catch (Throwable $e) {
+                    $pdo = null;
+                }
+            } elseif ($scheme === 'mysql' && extension_loaded('pdo_mysql')) {
+                try {
+                    $port = (string) ($parts['port'] ?? '3306');
+                    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $host, $port, $dbName);
+                    $pdo = new PDO($dsn, $user, $pass, [
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_TIMEOUT => 4,
+                    ]);
+                    ensure_mysql_schema($pdo);
+                    return $pdo;
+                } catch (Throwable $e) {
+                    $pdo = null;
+                }
+            }
+        }
+    }
 
     if (!extension_loaded('pdo_mysql')) {
         return null;
@@ -179,11 +296,16 @@ function get_db_connection(): ?PDO
 }
 
 /**
- * Returns the active storage backend ('mysql' or 'json').
+ * Returns the active storage backend ('mysql', 'pgsql', or 'json').
  */
 function get_storage_driver(): string
 {
-    return get_db_connection() !== null ? 'mysql' : 'json';
+    $pdo = get_db_connection();
+    if ($pdo === null) {
+        return 'json';
+    }
+    $drv = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+    return $drv !== '' ? $drv : 'mysql';
 }
 
 function ensure_data_dir(): void
@@ -289,7 +411,11 @@ function save_appointment(array $data): array
                 ':status' => $record['status'],
             ]);
         }
-        $record['id'] = (int) $pdo->lastInsertId();
+        try {
+            $record['id'] = (int) $pdo->lastInsertId();
+        } catch (Throwable $e) {
+            $record['id'] = (int) ($record['id'] ?? 0);
+        }
         return $record;
     }
 
@@ -461,7 +587,11 @@ function save_contact_message(array $data): array
             ':subject' => $record['subject'],
             ':message' => $record['message'],
         ]);
-        $record['id'] = (int) $pdo->lastInsertId();
+        try {
+            $record['id'] = (int) $pdo->lastInsertId();
+        } catch (Throwable $e) {
+            $record['id'] = (int) ($record['id'] ?? 0);
+        }
         return $record;
     }
 
@@ -505,7 +635,7 @@ function get_patient_feedback(): array
             $inserted = false;
             if (!empty($jsonRows)) {
                 $ins = $pdo->prepare(
-                    'INSERT IGNORE INTO patient_feedback
+                    'INSERT INTO patient_feedback
                      (id, reference_code, patient_name, phone, doctor, category_name, rating, comment, source, created_at)
                      VALUES (:id, :reference_code, :patient_name, :phone, :doctor, :category_name, :rating, :comment, :source, :created_at)'
                 );
@@ -514,19 +644,24 @@ function get_patient_feedback(): array
                     if ($itemId === '' || isset($existingIds[$itemId])) {
                         continue;
                     }
-                    $ins->execute([
-                        ':id' => $itemId,
-                        ':reference_code' => trim((string) ($item['reference_code'] ?? '')),
-                        ':patient_name' => trim((string) ($item['patient_name'] ?? 'Patient')),
-                        ':phone' => trim((string) ($item['phone'] ?? '')),
-                        ':doctor' => trim((string) ($item['doctor'] ?? '')),
-                        ':category_name' => trim((string) ($item['category_name'] ?? '')),
-                        ':rating' => max(1, min(5, (int) ($item['rating'] ?? 5))),
-                        ':comment' => trim((string) ($item['comment'] ?? '')),
-                        ':source' => trim((string) ($item['source'] ?? 'whatsapp')),
-                        ':created_at' => trim((string) ($item['created_at'] ?? '')) ?: date('Y-m-d H:i:s'),
-                    ]);
-                    $inserted = true;
+                    try {
+                        $ins->execute([
+                            ':id' => $itemId,
+                            ':reference_code' => trim((string) ($item['reference_code'] ?? '')),
+                            ':patient_name' => trim((string) ($item['patient_name'] ?? 'Patient')),
+                            ':phone' => trim((string) ($item['phone'] ?? '')),
+                            ':doctor' => trim((string) ($item['doctor'] ?? '')),
+                            ':category_name' => trim((string) ($item['category_name'] ?? '')),
+                            ':rating' => max(1, min(5, (int) ($item['rating'] ?? 5))),
+                            ':comment' => trim((string) ($item['comment'] ?? '')),
+                            ':source' => trim((string) ($item['source'] ?? 'whatsapp')),
+                            ':created_at' => trim((string) ($item['created_at'] ?? '')) ?: date('Y-m-d H:i:s'),
+                        ]);
+                        $existingIds[$itemId] = true;
+                        $inserted = true;
+                    } catch (Throwable $e) {
+                        // Ignore duplicate insert races
+                    }
                 }
             }
 
