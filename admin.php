@@ -326,6 +326,9 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_wa_sett
         'mode' => (string) ($_POST['wa_mode'] ?? 'web'),
         'country_code' => (string) ($_POST['country_code'] ?? '91'),
         'bridge_url' => (string) ($_POST['bridge_url'] ?? 'http://127.0.0.1:3001'),
+        'whatsapp_api_key' => (string) ($_POST['whatsapp_api_key'] ?? ''),
+        'whatsapp_api_url' => (string) ($_POST['whatsapp_api_url'] ?? ''),
+        'whatsapp_phone_id' => (string) ($_POST['whatsapp_phone_id'] ?? ''),
         'meta_phone_number_id' => (string) ($_POST['meta_phone_number_id'] ?? ''),
         'meta_access_token' => (string) ($_POST['meta_access_token'] ?? ''),
         'meta_verify_token' => (string) ($_POST['meta_verify_token'] ?? 'lumina_wa_verify_2026'),
@@ -351,7 +354,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'test_wa_mess
     $testMsg = "Test message from *{$clinic['name']}* — WhatsApp integration is working!";
     $res = is_whatsapp_api_mode($waMode)
         ? send_whatsapp_via_api($testPhone, $testMsg, $waSettings)
-        : ['ok' => false, 'provider' => $waMode, 'detail' => 'Select Meta Cloud API, UltraMsg, Twilio, or Local Bridge to send automatic messages.'];
+        : ['ok' => false, 'provider' => $waMode, 'detail' => 'Select WhatsApp API Key, Meta Cloud API, UltraMsg, Twilio, or Local Bridge to send automatic messages.'];
     $_SESSION['last_wa_settings_result'] = [
         'ok' => !empty($res['ok']),
         'message' => ($res['provider'] ?? 'WhatsApp') . ': ' . ($res['detail'] ?? ''),
@@ -480,6 +483,7 @@ foreach ($appointments as $a) {
 
 $modeLabels = [
     'local_bridge' => 'Background Auto-Send (Local WhatsApp)',
+    'api_key' => 'Background Auto-Send (WhatsApp API Key)',
     'ultramsg' => 'Background Auto-Send (UltraMsg API)',
     'meta_cloud' => 'Background Auto-Send (Meta Cloud API)',
     'twilio' => 'Background Auto-Send (Twilio API)',
@@ -489,6 +493,7 @@ $modeLabels = [
 
 $isWaConfigured = match ($waMode) {
     'local_bridge' => ($bridgeStatus !== null && ($bridgeStatus['status'] ?? '') === 'ready'),
+    'api_key' => (trim((string) ($waSettings['whatsapp_api_key'] ?? '')) !== '' && (trim((string) ($waSettings['whatsapp_api_url'] ?? '')) !== '' || trim((string) ($waSettings['whatsapp_phone_id'] ?? '')) !== '')),
     'meta_cloud' => (trim((string) ($waSettings['meta_phone_number_id'] ?? '')) !== '' && trim((string) ($waSettings['meta_access_token'] ?? '')) !== ''),
     'ultramsg' => (trim((string) ($waSettings['ultramsg_instance'] ?? '')) !== '' && trim((string) ($waSettings['ultramsg_token'] ?? '')) !== ''),
     'twilio' => (trim((string) ($waSettings['twilio_sid'] ?? '')) !== '' && trim((string) ($waSettings['twilio_token'] ?? '')) !== '' && trim((string) ($waSettings['twilio_from'] ?? '')) !== ''),
@@ -498,6 +503,7 @@ $waBadgeText = match ($waMode) {
     'local_bridge' => $isWaConfigured
         ? ('WhatsApp: Connected ' . (!empty($bridgeStatus['phone']) ? '(+' . $bridgeStatus['phone'] . ')' : '✓'))
         : 'WhatsApp: Scan QR to Connect',
+    'api_key' => $isWaConfigured ? 'WhatsApp: API Key ✓' : 'WhatsApp: Enter API Key',
     'meta_cloud' => $isWaConfigured ? 'WhatsApp: Meta Cloud API ✓' : 'WhatsApp: Configure Meta API',
     'ultramsg' => $isWaConfigured ? 'WhatsApp: UltraMsg API ✓' : 'WhatsApp: Configure UltraMsg',
     'twilio' => $isWaConfigured ? 'WhatsApp: Twilio API ✓' : 'WhatsApp: Configure Twilio',
@@ -792,6 +798,7 @@ require_once __DIR__ . '/includes/header.php';
                 <label for="waModeSelect">WhatsApp Sending Mode</label>
                 <select id="waModeSelect" name="wa_mode" class="form-control">
                   <option value="web" <?= $waMode === 'web' ? 'selected' : '' ?>>WhatsApp Web / App Direct Send (Instant, Works on Render &amp; Mobile)</option>
+                  <option value="api_key" <?= $waMode === 'api_key' ? 'selected' : '' ?>>WhatsApp API Key (Auto-Forward Messages &amp; PDFs to Patients)</option>
                   <option value="local_bridge" <?= $waMode === 'local_bridge' ? 'selected' : '' ?>>WhatsApp QR Scanner Bridge (Local PC / XAMPP)</option>
                   <option value="meta_cloud" <?= $waMode === 'meta_cloud' ? 'selected' : '' ?>>Meta WhatsApp Cloud API</option>
                   <option value="ultramsg" <?= $waMode === 'ultramsg' ? 'selected' : '' ?>>UltraMsg API (Cloud)</option>
@@ -802,6 +809,29 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="waCountryCode">Default Country Code</label>
                 <input type="text" id="waCountryCode" name="country_code" class="form-control" value="<?= h($countryCode) ?>" placeholder="91" />
+              </div>
+            </div>
+
+            <div style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border); display:grid; gap:0.85rem;">
+              <div>
+                <strong style="color:var(--primary);">WhatsApp API Key (Forward Confirmations &amp; Rx PDFs to Patients)</strong>
+                <p style="margin:0.2rem 0 0; font-size:0.84rem; color:var(--muted);">
+                  Select <strong>WhatsApp API Key</strong> above, paste your WhatsApp API key and either your <strong>API Endpoint URL</strong> or <strong>Phone Number ID</strong>, and click Save. (Also supports <code>WHATSAPP_API_KEY</code> env var on Render.)
+                </p>
+              </div>
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label for="whatsappApiKey">WhatsApp API Key</label>
+                  <input type="password" id="whatsappApiKey" name="whatsapp_api_key" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_key'] ?? '')) ?>" placeholder="Paste your WhatsApp API key..." autocomplete="new-password" data-lpignore="true" />
+                </div>
+                <div class="form-field">
+                  <label for="whatsappApiUrl">WhatsApp API Endpoint URL (REST Webhook / Provider)</label>
+                  <input type="url" id="whatsappApiUrl" name="whatsapp_api_url" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_url'] ?? '')) ?>" placeholder="https://api.your-provider.com/send" autocomplete="off" />
+                </div>
+                <div class="form-field">
+                  <label for="whatsappPhoneId">Phone Number ID (Only if using Meta Cloud Key)</label>
+                  <input type="text" id="whatsappPhoneId" name="whatsapp_phone_id" class="form-control" value="<?= h((string) ($waSettings['whatsapp_phone_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" autocomplete="off" data-lpignore="true" />
+                </div>
               </div>
             </div>
 

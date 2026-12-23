@@ -26,10 +26,14 @@ function save_whatsapp_settings_db_row(PDO $pdo, array $settings): void
 function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
+    $envApiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
     return [
-        'mode' => $isRender ? 'web' : 'local_bridge', // 'local_bridge' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => $envApiKey !== '' ? 'api_key' : ($isRender ? 'web' : 'local_bridge'), // 'local_bridge' | 'api_key' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
         'bridge_url' => 'http://127.0.0.1:3001',
+        'whatsapp_api_key' => $envApiKey,
+        'whatsapp_api_url' => trim((string) (getenv('WHATSAPP_API_URL') ?: '')),
+        'whatsapp_phone_id' => trim((string) (getenv('WHATSAPP_PHONE_ID') ?: '')),
         'ultramsg_instance' => '',
         'ultramsg_token' => '',
         'meta_phone_number_id' => '',
@@ -101,7 +105,7 @@ function save_whatsapp_settings(array $input): bool
         mkdir($dir, 0775, true);
     }
 
-    $allowedModes = ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio', 'web', 'desktop'];
+    $allowedModes = ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio', 'web', 'desktop'];
     $mode = in_array($input['mode'] ?? 'web', $allowedModes, true) ? $input['mode'] : 'web';
     $cc = preg_replace('/\D+/', '', (string) ($input['country_code'] ?? '91')) ?? '91';
     $bridgeUrl = rtrim(trim((string) ($input['bridge_url'] ?? 'http://127.0.0.1:3001')), '/');
@@ -110,6 +114,9 @@ function save_whatsapp_settings(array $input): bool
         'mode' => $mode,
         'country_code' => $cc !== '' ? $cc : '91',
         'bridge_url' => $bridgeUrl !== '' ? $bridgeUrl : 'http://127.0.0.1:3001',
+        'whatsapp_api_key' => trim((string) ($input['whatsapp_api_key'] ?? '')),
+        'whatsapp_api_url' => trim((string) ($input['whatsapp_api_url'] ?? '')),
+        'whatsapp_phone_id' => trim((string) ($input['whatsapp_phone_id'] ?? '')),
         'ultramsg_instance' => trim((string) ($input['ultramsg_instance'] ?? '')),
         'ultramsg_token' => trim((string) ($input['ultramsg_token'] ?? '')),
         'meta_phone_number_id' => trim((string) ($input['meta_phone_number_id'] ?? '')),
@@ -219,7 +226,7 @@ function build_appointment_whatsapp_url(
 
 function is_whatsapp_api_mode(string $mode): bool
 {
-    return in_array($mode, ['local_bridge', 'ultramsg', 'meta_cloud', 'twilio'], true);
+    return in_array($mode, ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio'], true);
 }
 
 /**
@@ -532,6 +539,59 @@ function send_whatsapp_via_api(string $formattedPhone, string $message, array $s
             'provider' => 'WhatsApp Scanner',
             'detail' => (string) ($data['detail'] ?? "HTTP {$code}: {$resp}"),
         ];
+    }
+
+    if ($mode === 'api_key') {
+        $apiKey = trim((string) ($settings['whatsapp_api_key'] ?? ''));
+        if ($apiKey === '') {
+            $apiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
+        }
+        $apiUrl = trim((string) ($settings['whatsapp_api_url'] ?? ''));
+        if ($apiUrl === '') {
+            $apiUrl = trim((string) (getenv('WHATSAPP_API_URL') ?: ''));
+        }
+        $phoneId = trim((string) ($settings['whatsapp_phone_id'] ?? ''));
+        if ($phoneId === '') {
+            $phoneId = trim((string) (getenv('WHATSAPP_PHONE_ID') ?: ''));
+        }
+
+        if ($apiKey === '') {
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter your WhatsApp API Key in WhatsApp Settings.'];
+        }
+
+        if ($apiUrl !== '') {
+            $payload = json_encode([
+                'to' => '+' . $formattedPhone,
+                'phone' => $formattedPhone,
+                'number' => $formattedPhone,
+                'message' => $message,
+                'text' => $message,
+            ]);
+            [$code, $resp, $err] = whatsapp_http_post($apiUrl, $payload, [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $apiKey,
+                'x-api-key: ' . $apiKey,
+            ]);
+            if ($err !== '') {
+                return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => $err];
+            }
+            $data = json_decode($resp, true);
+            if ($code >= 200 && $code < 300) {
+                return ['ok' => true, 'provider' => 'WhatsApp API Key', 'detail' => "Message forwarded to +{$formattedPhone} via WhatsApp API."];
+            }
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => (string) ($data['message'] ?? $data['error'] ?? "HTTP {$code}: {$resp}")];
+        }
+
+        if ($phoneId !== '') {
+            $metaSettings = array_merge($settings, [
+                'meta_phone_number_id' => $phoneId,
+                'meta_access_token' => $apiKey,
+                'mode' => 'meta_cloud',
+            ]);
+            return send_whatsapp_via_api($formattedPhone, $message, $metaSettings);
+        }
+
+        return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter either your WhatsApp API Endpoint URL or Meta Phone Number ID alongside your API Key.'];
     }
 
     if ($mode === 'ultramsg') {
@@ -900,9 +960,113 @@ function send_whatsapp_prescription_pdf(
     if ($mode === 'local_bridge') {
         return send_whatsapp_pdf_via_bridge($formattedPhone, $caption, $pdfPath, $filename, $settings, $feedbackOptions);
     }
+    if ($mode === 'api_key') {
+        $apiKey = trim((string) ($settings['whatsapp_api_key'] ?? ''));
+        if ($apiKey === '') {
+            $apiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
+        }
+        $apiUrl = trim((string) ($settings['whatsapp_api_url'] ?? ''));
+        if ($apiUrl === '') {
+            $apiUrl = trim((string) (getenv('WHATSAPP_API_URL') ?: ''));
+        }
+        $phoneId = trim((string) ($settings['whatsapp_phone_id'] ?? ''));
+        if ($phoneId === '') {
+            $phoneId = trim((string) (getenv('WHATSAPP_PHONE_ID') ?: ''));
+        }
+        if ($apiKey === '') {
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter your WhatsApp API Key in WhatsApp Settings.'];
+        }
+        if ($apiUrl === '' && $phoneId !== '') {
+            $metaSettings = array_merge($settings, [
+                'meta_phone_number_id' => $phoneId,
+                'meta_access_token' => $apiKey,
+                'mode' => 'meta_cloud',
+            ]);
+            return send_whatsapp_pdf_via_meta_cloud($formattedPhone, $caption, $pdfPath, $filename, $metaSettings, $feedbackOptions);
+        }
+        if ($apiUrl !== '') {
+            $rawPdf = is_file($pdfPath) ? file_get_contents($pdfPath) : false;
+            $payload = json_encode([
+                'to' => '+' . $formattedPhone,
+                'phone' => $formattedPhone,
+                'number' => $formattedPhone,
+                'message' => $caption,
+                'caption' => $caption,
+                'filename' => $filename,
+                'document_base64' => $rawPdf !== false ? base64_encode($rawPdf) : '',
+            ]);
+            [$code, $resp, $err] = whatsapp_http_post($apiUrl, $payload, [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $apiKey,
+                'x-api-key: ' . $apiKey,
+            ]);
+            if ($err !== '') {
+                return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => $err];
+            }
+            $data = json_decode($resp, true);
+            if ($code >= 200 && $code < 300) {
+                return ['ok' => true, 'provider' => 'WhatsApp API Key', 'detail' => "Prescription PDF forwarded to +{$formattedPhone} via WhatsApp API."];
+            }
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => (string) ($data['message'] ?? $data['error'] ?? "HTTP {$code}: {$resp}")];
+        }
+        return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter either your WhatsApp API Endpoint URL or Meta Phone Number ID alongside your API Key.'];
+    }
     if ($mode === 'meta_cloud') {
         return send_whatsapp_pdf_via_meta_cloud($formattedPhone, $caption, $pdfPath, $filename, $settings, $feedbackOptions);
     }
+    if ($mode === 'api_key') {
+        $apiKey = trim((string) ($settings['whatsapp_api_key'] ?? ''));
+        if ($apiKey === '') {
+            $apiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
+        }
+        $apiUrl = trim((string) ($settings['whatsapp_api_url'] ?? ''));
+        if ($apiUrl === '') {
+            $apiUrl = trim((string) (getenv('WHATSAPP_API_URL') ?: ''));
+        }
+        $phoneId = trim((string) ($settings['whatsapp_phone_id'] ?? ''));
+        if ($phoneId === '') {
+            $phoneId = trim((string) (getenv('WHATSAPP_PHONE_ID') ?: ''));
+        }
+
+        if ($apiKey === '') {
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter your WhatsApp API Key in WhatsApp Settings.'];
+        }
+
+        if ($apiUrl !== '') {
+            $payload = json_encode([
+                'to' => '+' . $formattedPhone,
+                'phone' => $formattedPhone,
+                'number' => $formattedPhone,
+                'message' => $message,
+                'text' => $message,
+            ]);
+            [$code, $resp, $err] = whatsapp_http_post($apiUrl, $payload, [
+                'Content-Type: application/json',
+                'Authorization: Bearer ' . $apiKey,
+                'x-api-key: ' . $apiKey,
+            ]);
+            if ($err !== '') {
+                return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => $err];
+            }
+            $data = json_decode($resp, true);
+            if ($code >= 200 && $code < 300) {
+                return ['ok' => true, 'provider' => 'WhatsApp API Key', 'detail' => "Message forwarded to +{$formattedPhone} via WhatsApp API."];
+            }
+            return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => (string) ($data['message'] ?? $data['error'] ?? "HTTP {$code}: {$resp}")];
+        }
+
+        if ($phoneId !== '') {
+            $metaSettings = array_merge($settings, [
+                'meta_phone_number_id' => $phoneId,
+                'meta_access_token' => $apiKey,
+                'mode' => 'meta_cloud',
+            ]);
+            return send_whatsapp_via_api($formattedPhone, $message, $metaSettings);
+        }
+
+        return ['ok' => false, 'provider' => 'WhatsApp API Key', 'detail' => 'Please enter either your WhatsApp API Endpoint URL or Meta Phone Number ID alongside your API Key.'];
+    }
+
     if ($mode === 'ultramsg') {
         $instance = trim((string) ($settings['ultramsg_instance'] ?? ''));
         $token = trim((string) ($settings['ultramsg_token'] ?? ''));
