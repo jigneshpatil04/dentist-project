@@ -205,6 +205,7 @@ require_once __DIR__ . '/includes/header.php';
                 <label for="doctor"><?= h(t('Preferred Dentist')) ?></label>
                 <select class="form-control" id="doctor" name="doctor">
                   <option value="Any Available Dentist" <?= $selectedDoctor === 'Any Available Dentist' ? 'selected' : '' ?>><?= h(t('Any Available Dentist (Fastest)')) ?></option>
+                  <option value="Dr.Ketan Chudhari" <?= $selectedDoctor === 'Dr.Ketan Chudhari' ? 'selected' : '' ?>>Dr.Ketan Chudhari</option>
                   <?php foreach ($doctors as $doc): ?>
                     <option value="<?= h($doc['name']) ?>" <?= $selectedDoctor === $doc['name'] ? 'selected' : '' ?>>
                       <?= h($doc['name']) ?>

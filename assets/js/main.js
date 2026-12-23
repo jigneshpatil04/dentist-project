@@ -463,11 +463,19 @@ document.addEventListener('DOMContentLoaded', () => {
           const errText = data.lastError || 'WhatsApp QR session paused. Click Generate Fresh QR to try again.';
           waLiveBox.innerHTML = `
             <div style="flex:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.85rem;">
-              <div>
+              <div style="flex:1; min-width:240px;">
                 <strong style="display:block; color:var(--danger); margin-bottom:0.25rem;">Could not load QR Code</strong>
                 <span style="color:var(--muted); font-size:0.9rem;">${escWa(errText)}</span>
               </div>
-              <button type="button" id="waRefreshQrBtn" class="btn btn-primary btn-sm">Generate Fresh QR</button>
+              <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+                <button type="button" id="waRefreshQrBtn" class="btn btn-primary btn-sm">Generate Fresh QR</button>
+                <form method="POST" action="admin.php" style="margin:0;">
+                  <input type="hidden" name="action" value="save_wa_settings" />
+                  <input type="hidden" name="return_page" value="scanner" />
+                  <input type="hidden" name="wa_mode" value="web" />
+                  <button type="submit" class="btn btn-outline btn-sm">Use WhatsApp Web (No QR)</button>
+                </form>
+              </div>
             </div>`;
           scheduleNextPoll(2500);
           return;
@@ -475,7 +483,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const secs = Number(data.initializingSeconds || 0);
         const stepText = data.detail || (data.starting ? 'Starting WhatsApp service...' : 'Preparing WhatsApp Web link');
-        const subText = secs >= 60
+        const subText = secs >= 30
           ? `${stepText} (${secs}s elapsed) — if this stays stuck, click Generate Fresh QR.`
           : `${stepText}${secs > 0 ? ` (${secs}s)` : ''}`;
         renderLoadingBox('Generating Fresh QR Code...', subText, stepText);
