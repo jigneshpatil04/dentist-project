@@ -27,10 +27,14 @@ function get_default_whatsapp_settings(): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
     $envApiKey = trim((string) (getenv('WHATSAPP_API_KEY') ?: ''));
+    $envBridge = rtrim(trim((string) (getenv('LUMINA_WA_BRIDGE_URL') ?: '')), '/');
+    $defaultMode = $envBridge !== ''
+        ? 'local_bridge'
+        : ($envApiKey !== '' ? 'api_key' : ($isRender ? 'web' : 'local_bridge'));
     return [
-        'mode' => $envApiKey !== '' ? 'api_key' : ($isRender ? 'web' : 'local_bridge'), // 'local_bridge' | 'api_key' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
+        'mode' => $defaultMode, // 'local_bridge' | 'api_key' | 'meta_cloud' | 'ultramsg' | 'twilio' | 'web' | 'desktop'
         'country_code' => '91',
-        'bridge_url' => 'http://127.0.0.1:3001',
+        'bridge_url' => $envBridge !== '' ? $envBridge : 'http://127.0.0.1:3001',
         'whatsapp_api_key' => $envApiKey,
         'whatsapp_api_url' => trim((string) (getenv('WHATSAPP_API_URL') ?: '')),
         'whatsapp_phone_id' => trim((string) (getenv('WHATSAPP_PHONE_ID') ?: '')),
@@ -46,14 +50,22 @@ function get_default_whatsapp_settings(): array
     ];
 }
 
+function is_remote_bridge_url(string $bridgeUrl): bool
+{
+    $host = strtolower((string) parse_url(trim($bridgeUrl), PHP_URL_HOST));
+    return $host !== '' && !in_array($host, ['127.0.0.1', 'localhost', 'host.docker.internal'], true);
+}
+
 function normalize_runtime_whatsapp_settings(array $settings): array
 {
     $isRender = getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== '';
-    if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge') {
-        $parsedHost = strtolower((string) parse_url((string) ($settings['bridge_url'] ?? ''), PHP_URL_HOST));
-        if (in_array($parsedHost, ['', '127.0.0.1', 'localhost', 'host.docker.internal'], true)) {
-            $settings['mode'] = 'web';
-        }
+    $envBridge = rtrim(trim((string) (getenv('LUMINA_WA_BRIDGE_URL') ?: '')), '/');
+    if ($envBridge !== '' && !is_remote_bridge_url((string) ($settings['bridge_url'] ?? ''))) {
+        $settings['bridge_url'] = $envBridge;
+    }
+
+    if ($isRender && empty($settings['user_selected']) && ($settings['mode'] ?? '') === 'local_bridge' && !is_remote_bridge_url((string) ($settings['bridge_url'] ?? ''))) {
+        $settings['mode'] = 'web';
     }
     return $settings;
 }
@@ -265,11 +277,12 @@ function get_local_bridge_status(string $bridgeUrl = 'http://127.0.0.1:3001'): a
         return ['running' => false, 'status' => 'no_curl', 'qrDataUrl' => '', 'phone' => '', 'lastError' => 'PHP cURL disabled'];
     }
 
+    $isRemote = is_remote_bridge_url($bridgeUrl);
     $ch = curl_init(rtrim($bridgeUrl, '/') . '/status');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 2,
-        CURLOPT_CONNECTTIMEOUT => 1,
+        CURLOPT_TIMEOUT => $isRemote ? 8 : 2,
+        CURLOPT_CONNECTTIMEOUT => $isRemote ? 5 : 1,
     ]);
     $resp = curl_exec($ch);
     $err = curl_error($ch);
@@ -354,6 +367,9 @@ function find_node_executable(): string
 function stop_stale_local_bridge(string $bridgeUrl = 'http://127.0.0.1:3001'): void
 {
     $bridgeUrl = resolve_local_bridge_url($bridgeUrl);
+    if (is_remote_bridge_url($bridgeUrl)) {
+        return;
+    }
     whatsapp_http_post($bridgeUrl . '/shutdown', '{}', ['Content-Type: application/json']);
     if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
         @exec('wmic process where "name=\'node.exe\' and commandline like \'%whatsapp-service%\'" call terminate >NUL 2>&1');
@@ -385,6 +401,11 @@ function ensure_local_bridge_running(string $bridgeUrl = 'http://127.0.0.1:3001'
             $status['staleService'] = true;
             return $status;
         }
+    }
+
+    if (is_remote_bridge_url($bridgeUrl)) {
+        $status['startError'] = "Cannot reach your PC WhatsApp Tunnel ({$bridgeUrl}). Run whatsapp-service\\start-tunnel.bat on your PC and click Retry Scanner.";
+        return $status;
     }
 
     $serviceDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'whatsapp-service';

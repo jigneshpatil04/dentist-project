@@ -824,28 +824,41 @@ require_once __DIR__ . '/includes/header.php';
               </div>
             </div>
 
-            <div style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border); display:grid; gap:0.85rem;">
+            <div style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border); display:grid; gap:0.75rem;">
               <div>
-                <strong style="color:var(--primary);">WhatsApp API Key (Forward Confirmations &amp; Rx PDFs to Patients)</strong>
+                <strong style="color:var(--primary);">PC WhatsApp Tunnel URL (Connect Render Live Site to Your PC QR Scanner)</strong>
                 <p style="margin:0.2rem 0 0; font-size:0.84rem; color:var(--muted);">
-                  Select <strong>WhatsApp API Key</strong> above, paste your WhatsApp API key and either your <strong>API Endpoint URL</strong> or <strong>Phone Number ID</strong>, and click Save. (Also supports <code>WHATSAPP_API_KEY</code> env var on Render.)
+                  On your clinic PC, double-click <code>whatsapp-service\start-tunnel.bat</code>, copy the <code>https://....trycloudflare.com</code> URL it prints, select <strong>WhatsApp QR Scanner Bridge</strong> above, paste it below, and click Save. (Or keep <code>http://127.0.0.1:3001</code> when using XAMPP locally.)
                 </p>
               </div>
-              <div class="form-grid">
-                <div class="form-field full">
-                  <label for="whatsappApiKey">WhatsApp API Key</label>
-                  <input type="password" id="whatsappApiKey" name="whatsapp_api_key" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_key'] ?? '')) ?>" placeholder="Paste your WhatsApp API key..." autocomplete="new-password" data-lpignore="true" />
-                </div>
-                <div class="form-field">
-                  <label for="whatsappApiUrl">WhatsApp API Endpoint URL (REST Webhook / Provider)</label>
-                  <input type="url" id="whatsappApiUrl" name="whatsapp_api_url" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_url'] ?? '')) ?>" placeholder="https://api.your-provider.com/send" autocomplete="off" />
-                </div>
-                <div class="form-field">
-                  <label for="whatsappPhoneId">Phone Number ID (Only if using Meta Cloud Key)</label>
-                  <input type="text" id="whatsappPhoneId" name="whatsapp_phone_id" class="form-control" value="<?= h((string) ($waSettings['whatsapp_phone_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" autocomplete="off" data-lpignore="true" />
-                </div>
+              <div class="form-field">
+                <label for="bridgeUrlInput">PC WhatsApp Bridge / Tunnel URL</label>
+                <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" placeholder="https://xxxx.trycloudflare.com or http://127.0.0.1:3001" autocomplete="off" />
               </div>
             </div>
+
+            <details <?= $waMode === 'api_key' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">WhatsApp API Key (Optional — Direct REST / Meta Bearer Forwarding)</summary>
+              <div style="display:grid; gap:0.85rem; margin-top:0.85rem;">
+                <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+                  Select <strong>WhatsApp API Key</strong> above, paste your WhatsApp API key and either your <strong>API Endpoint URL</strong> or <strong>Phone Number ID</strong>, and click Save. (Also supports <code>WHATSAPP_API_KEY</code> env var on Render.)
+                </p>
+                <div class="form-grid">
+                  <div class="form-field full">
+                    <label for="whatsappApiKey">WhatsApp API Key</label>
+                    <input type="password" id="whatsappApiKey" name="whatsapp_api_key" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_key'] ?? '')) ?>" placeholder="Paste your WhatsApp API key..." autocomplete="new-password" data-lpignore="true" />
+                  </div>
+                  <div class="form-field">
+                    <label for="whatsappApiUrl">WhatsApp API Endpoint URL (REST Webhook / Provider)</label>
+                    <input type="url" id="whatsappApiUrl" name="whatsapp_api_url" class="form-control" value="<?= h((string) ($waSettings['whatsapp_api_url'] ?? '')) ?>" placeholder="https://api.your-provider.com/send" autocomplete="off" />
+                  </div>
+                  <div class="form-field">
+                    <label for="whatsappPhoneId">Phone Number ID (Only if using Meta Cloud Key)</label>
+                    <input type="text" id="whatsappPhoneId" name="whatsapp_phone_id" class="form-control" value="<?= h((string) ($waSettings['whatsapp_phone_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" autocomplete="off" data-lpignore="true" />
+                  </div>
+                </div>
+              </div>
+            </details>
 
             <details <?= $waMode === 'meta_cloud' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
               <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Meta WhatsApp Cloud API Credentials (Optional — Automatic Background Cloud Sending)</summary>
@@ -875,7 +888,7 @@ require_once __DIR__ . '/includes/header.php';
             </details>
 
             <details <?= in_array($waMode, ['ultramsg', 'twilio'], true) ? 'open' : '' ?>>
-              <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary);">Alternative Providers (UltraMsg / Twilio / Local Bridge URL)</summary>
+              <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary);">Alternative Providers (UltraMsg / Twilio)</summary>
               <div class="form-grid" style="margin-top:0.85rem;">
                 <div class="form-field">
                   <label for="ultramsgInstance">UltraMsg Instance ID</label>
@@ -896,10 +909,6 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="form-field">
                   <label for="twilioFrom">Twilio WhatsApp From</label>
                   <input type="text" id="twilioFrom" name="twilio_from" class="form-control" value="<?= h((string) ($waSettings['twilio_from'] ?? '')) ?>" placeholder="+14155238886" autocomplete="off" />
-                </div>
-                <div class="form-field">
-                  <label for="bridgeUrlInput">Local Bridge URL (PC Only)</label>
-                  <input type="url" id="bridgeUrlInput" name="bridge_url" class="form-control" value="<?= h($bridgeUrl) ?>" autocomplete="off" />
                 </div>
               </div>
             </details>
