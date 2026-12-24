@@ -7,7 +7,6 @@ $supportedLanguages = get_supported_languages();
 require_once __DIR__ . '/config/storage.php';
 require_once __DIR__ . '/config/clinic-data.php';
 require_once __DIR__ . '/config/whatsapp.php';
-require_once __DIR__ . '/config/google-reviews.php';
 require_once __DIR__ . '/config/prescriptions.php';
 require_once __DIR__ . '/config/pdf-prescription.php';
 
@@ -82,7 +81,7 @@ if ($isLoggedIn && isset($_GET['wa_status']) && $_GET['wa_status'] === '1') {
 $bridgeStatus = ($isLoggedIn && $waMode === 'local_bridge') ? ensure_local_bridge_running($bridgeUrl) : null;
 $rxCategories = get_dental_prescription_categories();
 
-$allowedAdminPages = ['dashboard', 'appointments', 'scanner', 'categories', 'feedback', 'inquiries'];
+$allowedAdminPages = ['dashboard', 'appointments', 'scanner', 'categories', 'inquiries'];
 $requestedPage = strtolower(trim((string) ($_GET['page'] ?? 'dashboard')));
 $currentAdminPage = in_array($requestedPage, $allowedAdminPages, true) ? $requestedPage : 'dashboard';
 $initialFilter = trim((string) ($_GET['filter'] ?? 'all'));
@@ -330,71 +329,6 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'test_wa_mess
     exit;
 }
 
-if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_and_sync_google_reviews') {
-    $savedSettings = save_google_reviews_settings([
-        'serpapi_key' => (string) ($_POST['google_serpapi_key'] ?? ''),
-        'api_key' => (string) ($_POST['google_api_key'] ?? ''),
-        'place_id' => (string) ($_POST['google_place_id'] ?? ''),
-        'search_query' => (string) ($_POST['google_search_query'] ?? ''),
-        'maps_url' => (string) ($_POST['google_maps_url'] ?? ''),
-    ]);
-    $syncRes = sync_google_maps_reviews();
-    $_SESSION['last_google_sync_result'] = [
-        'ok' => !empty($syncRes['ok']),
-        'message' => !empty($syncRes['ok'])
-            ? (string) $syncRes['detail']
-            : (($savedSettings ? 'Google settings saved. ' : '') . (string) ($syncRes['detail'] ?? 'Sync failed.')),
-    ];
-    header('Location: ' . $resolveReturnUrl('feedback'));
-    exit;
-}
-
-if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_review') {
-    $reviewer = trim((string) ($_POST['google_reviewer_name'] ?? ''));
-    $rating = max(1, min(5, (int) ($_POST['google_review_rating'] ?? 5)));
-    $reviewDate = trim((string) ($_POST['google_review_date'] ?? ''));
-    $comment = trim((string) ($_POST['google_review_comment'] ?? ''));
-    if ($reviewer !== '' && $comment !== '') {
-        save_patient_feedback([
-            'reference_code' => 'GMAPS-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4)),
-            'patient_name' => $reviewer,
-            'phone' => '',
-            'doctor' => $clinic['name'],
-            'category_name' => $reviewDate !== '' ? $reviewDate : 'Google Maps Review',
-            'rating' => $rating,
-            'comment' => $comment,
-            'source' => 'google_maps',
-        ]);
-        $_SESSION['last_google_sync_result'] = [
-            'ok' => true,
-            'message' => "Added Google Maps review from {$reviewer} ({$rating}/5) — it now appears on your homepage Reviews section.",
-        ];
-    } else {
-        $_SESSION['last_google_sync_result'] = [
-            'ok' => false,
-            'message' => 'Please enter both the Google reviewer name and review text.',
-        ];
-    }
-    header('Location: ' . $resolveReturnUrl('feedback'));
-    exit;
-}
-
-if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_feedback') {
-    $fbId = trim((string) ($_POST['feedback_id'] ?? ''));
-    $deleted = false;
-    if ($fbId !== '') {
-        $deleted = delete_google_cached_review($fbId) || delete_patient_feedback($fbId);
-    }
-    $_SESSION['last_delete_result'] = [
-        'ok' => $deleted,
-        'message' => $deleted
-            ? 'Google Maps review deleted from Staff Portal and homepage.'
-            : 'Could not find that review record to delete.',
-    ];
-    header('Location: ' . $resolveReturnUrl('feedback'));
-    exit;
-}
-
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_appointment') {
     $ref = trim((string) ($_POST['reference_code'] ?? ''));
     $deleted = $ref !== '' ? delete_appointment($ref) : false;
@@ -492,23 +426,9 @@ $lastDeleteResult = $_SESSION['last_delete_result'] ?? null;
 unset($_SESSION['last_delete_result']);
 $lastWaSettingsResult = $_SESSION['last_wa_settings_result'] ?? null;
 unset($_SESSION['last_wa_settings_result']);
-$lastGoogleSyncResult = $_SESSION['last_google_sync_result'] ?? null;
-unset($_SESSION['last_google_sync_result']);
 
 $appointments = $isLoggedIn ? get_appointments() : [];
 $messages = $isLoggedIn ? get_contact_messages() : [];
-$googleSettings = get_google_reviews_settings();
-$reviewBundle = $isLoggedIn ? get_combined_clinic_reviews(false) : ['google' => ['reviews' => [], 'rating' => 0, 'user_ratings_total' => 0, 'synced_at' => '', 'place_id' => ''], 'reviews' => []];
-$googlePlace = $reviewBundle['google'];
-$feedbackList = $reviewBundle['reviews'];
-$avgFeedbackRating = 0.0;
-if (!empty($feedbackList)) {
-    $sumRating = 0;
-    foreach ($feedbackList as $fbItem) {
-        $sumRating += (int) ($fbItem['rating'] ?? 5);
-    }
-    $avgFeedbackRating = round($sumRating / count($feedbackList), 1);
-}
 $savedPrescriptions = $isLoggedIn ? get_saved_prescriptions() : [];
 $rxByRef = [];
 foreach ($savedPrescriptions as $rxItem) {
@@ -610,10 +530,6 @@ require_once __DIR__ . '/includes/header.php';
               <span><?= h(t('Treatment Categories')) ?></span>
               <span class="admin-nav-count"><?= count($rxCategories) ?></span>
             </a>
-            <a href="admin.php?page=feedback" class="admin-nav-link <?= $currentAdminPage === 'feedback' ? 'is-active' : '' ?>">
-              <span><?= h(t('Google Maps Reviews')) ?></span>
-              <span id="feedbackNavCount" class="admin-nav-count"><?= count($feedbackList) ?></span>
-            </a>
             <a href="admin.php?page=inquiries" class="admin-nav-link <?= $currentAdminPage === 'inquiries' ? 'is-active' : '' ?>">
               <span><?= h(t('Contact Inquiries')) ?></span>
               <span class="admin-nav-count"><?= count($messages) ?></span>
@@ -640,11 +556,10 @@ require_once __DIR__ . '/includes/header.php';
 
         <?php
           $sectionMeta = [
-            'dashboard' => ['title' => t('Dashboard'), 'desc' => 'Clinic overview with quick links to appointments, WhatsApp scanner, categories, and Google Maps reviews.'],
+            'dashboard' => ['title' => t('Dashboard'), 'desc' => 'Clinic overview with quick links to appointments, WhatsApp scanner, categories, and inquiries.'],
             'appointments' => ['title' => t('Appointment Requests'), 'desc' => 'Confirm bookings, update visit schedules, and send digital medicine PDFs directly on WhatsApp.'],
             'scanner' => ['title' => t('WhatsApp Setup & Connection'), 'desc' => 'Configure Meta WhatsApp Cloud API for live web hosting or link the local QR scanner on XAMPP.'],
             'categories' => ['title' => t('Treatment Categories & Preset Medicines'), 'desc' => 'Pre-configured dental categories, medicines, and care instructions used in Rx PDFs.'],
-            'feedback' => ['title' => t('Google Maps Reviews'), 'desc' => 'Sync and manage Google Maps reviews for Dr. Ketan\'s Advanced Dental Clinic.'],
             'inquiries' => ['title' => t('Contact Inquiries'), 'desc' => 'Messages submitted by patients from the website contact page.'],
           ];
           $activeMeta = $sectionMeta[$currentAdminPage];
@@ -718,15 +633,6 @@ require_once __DIR__ . '/includes/header.php';
               <p>Root Canal, Extraction, Disimpaction, Composite Restoration &amp; Braces/Aligner presets.</p>
             </div>
             <a href="admin.php?page=categories" class="btn btn-outline btn-sm">View Medicines →</a>
-          </div>
-
-          <div class="admin-connect-card">
-            <div>
-              <span class="eyebrow" style="margin-bottom:0.4rem;">Google Maps</span>
-              <h3><?= h(t('Google Maps Reviews')) ?> (<?= count($feedbackList) ?>)</h3>
-              <p><?= !empty($feedbackList) ? 'Average rating: ★ ' . h((string) $avgFeedbackRating) . ' / 5 from Google Maps reviews.' : 'Sync or add Google Maps reviews to show on the homepage.' ?></p>
-            </div>
-            <a href="admin.php?page=feedback" class="btn btn-outline btn-sm">Manage Reviews →</a>
           </div>
 
           <div class="admin-connect-card">
@@ -1392,154 +1298,6 @@ require_once __DIR__ . '/includes/header.php';
               </ul>
             </article>
           <?php endforeach; ?>
-        </div>
-      </div>
-      <?php endif; ?>
-
-      <?php if ($currentAdminPage === 'feedback'): ?>
-      <div class="admin-panel-card" style="margin-bottom:1.25rem;">
-        <div class="admin-panel-toolbar" style="margin-bottom:0.85rem;">
-          <div class="admin-panel-title">
-            <h2>Google Maps Reviews Sync (<?= h($clinic['name']) ?>)</h2>
-            <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
-              <span class="tag" style="background:#e6f4ea; color:#137333;">
-                G ★ <?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5 (<?= number_format((int) $googlePlace['user_ratings_total']) ?> Google Reviews)
-              </span>
-            <?php endif; ?>
-          </div>
-          <a href="<?= h(get_google_maps_clinic_url($googleSettings, $googlePlace)) ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Google Maps →</a>
-        </div>
-
-        <?php if ($lastGoogleSyncResult !== null): ?>
-          <div class="alert <?= !empty($lastGoogleSyncResult['ok']) ? 'alert-success' : 'alert-error' ?>" style="margin-bottom:1rem;">
-            <?= !empty($lastGoogleSyncResult['ok']) ? '✓' : '!' ?> <?= h((string) ($lastGoogleSyncResult['message'] ?? '')) ?>
-          </div>
-        <?php endif; ?>
-
-        <form method="POST" action="admin.php" class="form-grid" style="margin-bottom:1.25rem;">
-          <input type="hidden" name="action" value="save_and_sync_google_reviews" />
-          <input type="hidden" name="return_page" value="feedback" />
-
-          <div class="form-field">
-            <label for="google_serpapi_key">SerpApi Key (Recommended — Auto-Fetches ALL Google Maps Reviews)</label>
-            <input type="password" id="google_serpapi_key" name="google_serpapi_key" class="form-control" value="<?= h((string) ($googleSettings['serpapi_key'] ?? '')) ?>" placeholder="Paste free SerpApi key (fetches all + new reviews)..." autocomplete="off" />
-          </div>
-
-          <div class="form-field">
-            <label for="google_api_key">Google Places API Key (Optional Alternative)</label>
-            <input type="password" id="google_api_key" name="google_api_key" class="form-control" value="<?= h((string) ($googleSettings['api_key'] ?? '')) ?>" placeholder="Paste Google Cloud Places API key..." autocomplete="off" />
-          </div>
-
-          <div class="form-field">
-            <label for="google_place_id">Google Place ID (Optional — Auto-Detected if Blank)</label>
-            <input type="text" id="google_place_id" name="google_place_id" class="form-control" value="<?= h((string) ($googleSettings['place_id'] ?? '')) ?>" placeholder="e.g. ChIJ... (leave empty to auto-find clinic)" />
-          </div>
-
-          <div class="form-field">
-            <label for="google_search_query">Clinic Search Query on Google Maps</label>
-            <input type="text" id="google_search_query" name="google_search_query" class="form-control" value="<?= h((string) ($googleSettings['search_query'] ?? '')) ?>" />
-          </div>
-
-          <div class="form-field">
-            <label for="google_maps_url">Google Maps Listing URL</label>
-            <input type="url" id="google_maps_url" name="google_maps_url" class="form-control" value="<?= h((string) ($googleSettings['maps_url'] ?? '')) ?>" />
-          </div>
-
-          <div class="form-field full" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
-            <small style="color:var(--muted);">
-              <?= !empty($googlePlace['synced_at']) ? 'Auto-sync active (every 15 min) · Last synced: ' . h((string) $googlePlace['synced_at']) : 'Add a free SerpApi key (or Google Places key) to auto-sync new & all Google Maps reviews every 15 min, or add reviews below.' ?>
-            </small>
-            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Sync All Google Reviews</button>
-          </div>
-        </form>
-
-        <details <?= empty($feedbackList) ? 'open' : '' ?> style="background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.85rem 1rem;">
-          <summary style="cursor:pointer; font-weight:700; color:var(--primary); font-size:0.92rem;">+ Add / Import a Google Maps Review Manually (No API Key Needed)</summary>
-          <form method="POST" action="admin.php" class="form-grid" style="margin-top:0.9rem;">
-            <input type="hidden" name="action" value="add_google_review" />
-            <input type="hidden" name="return_page" value="feedback" />
-            <div class="form-field">
-              <label for="google_reviewer_name">Reviewer Name *</label>
-              <input type="text" id="google_reviewer_name" name="google_reviewer_name" class="form-control" required placeholder="e.g. Rajesh Patel" />
-            </div>
-            <div class="form-field">
-              <label for="google_review_rating">Google Star Rating *</label>
-              <select id="google_review_rating" name="google_review_rating" class="form-control">
-                <option value="5">5 Stars (★★★★★)</option>
-                <option value="4">4 Stars (★★★★☆)</option>
-                <option value="3">3 Stars (★★★☆☆)</option>
-                <option value="2">2 Stars (★★☆☆☆)</option>
-                <option value="1">1 Star (★☆☆☆☆)</option>
-              </select>
-            </div>
-            <div class="form-field full">
-              <label for="google_review_date">Review Date / Time Label (Optional)</label>
-              <input type="text" id="google_review_date" name="google_review_date" class="form-control" placeholder="e.g. 2 weeks ago or December 2026" />
-            </div>
-            <div class="form-field full">
-              <label for="google_review_comment">Review Text from Google Maps *</label>
-              <textarea id="google_review_comment" name="google_review_comment" rows="2" class="form-control" required placeholder="Paste the patient's review from your Google Maps listing..."></textarea>
-            </div>
-            <div class="form-field full" style="display:flex; justify-content:flex-end;">
-              <button type="submit" class="btn btn-primary btn-sm">Add Google Review to Website</button>
-            </div>
-          </form>
-        </details>
-      </div>
-
-      <div id="feedbackPanel" class="admin-panel-card">
-        <div class="admin-panel-toolbar">
-          <div class="admin-panel-title">
-            <h2><?= h(t('Google Maps Reviews')) ?></h2>
-            <span id="feedbackPanelCount" class="tag"><?= count($feedbackList) ?></span>
-            <span id="feedbackAvgTag" class="tag" style="background:var(--gold-soft); color:var(--warning); <?= empty($feedbackList) ? 'display:none;' : '' ?>">★ <?= h((string) $avgFeedbackRating) ?> / 5</span>
-          </div>
-          <a href="admin.php?page=appointments" class="btn btn-outline btn-sm">View Appointments →</a>
-        </div>
-        <div id="feedbackPanelBody">
-        <?php if (empty($feedbackList)): ?>
-          <div style="text-align:center; padding:2.25rem; color:var(--muted);">No Google Maps reviews synced or added yet.</div>
-        <?php else: ?>
-          <div class="admin-inquiries-grid">
-            <?php foreach ($feedbackList as $fb): ?>
-              <?php
-                $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
-                $isApiCachedGoogle = str_starts_with((string) ($fb['id'] ?? ''), 'gm_');
-              ?>
-              <article class="admin-inquiry-card">
-                <div class="admin-inquiry-top">
-                  <div>
-                    <strong><?= h((string) ($fb['patient_name'] ?? 'Patient')) ?></strong><br />
-                    <small style="color:var(--muted);">Google Maps Review</small>
-                  </div>
-                  <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
-                    <span class="tag" style="background:#e8f0fe; color:#1967d2;">
-                      G <?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?> (<?= $r ?>/5)
-                    </span>
-                    <?php if (true): ?>
-                      <form method="POST" action="admin.php" style="display:inline;" onsubmit="return confirm('Delete this Google Maps review from <?= h(addslashes((string) ($fb['patient_name'] ?? 'Patient'))) ?>? It will also be removed from the homepage.');">
-                        <input type="hidden" name="action" value="delete_feedback" />
-                        <input type="hidden" name="return_page" value="feedback" />
-                        <input type="hidden" name="feedback_id" value="<?= h((string) ($fb['id'] ?? '')) ?>" />
-                        <button type="submit" class="btn btn-sm" style="background:var(--danger-soft); color:var(--danger); border:1px solid #ecc2c2; padding:0.25rem 0.65rem; font-size:0.76rem; border-radius:999px;" title="Delete Google Maps review">
-                          Delete
-                        </button>
-                      </form>
-                    <?php endif; ?>
-                  </div>
-                </div>
-                <?php if (!empty($fb['comment'])): ?>
-                  <p><?= h((string) $fb['comment']) ?></p>
-                <?php endif; ?>
-                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-top:0.75rem;">
-                  <small style="color:var(--muted);">
-                    Via Google Maps · <?= h((string) ($fb['relative_time'] ?? $fb['created_at'] ?? '')) ?>
-                  </small>
-                </div>
-              </article>
-            <?php endforeach; ?>
-          </div>
-        <?php endif; ?>
         </div>
       </div>
       <?php endif; ?>
