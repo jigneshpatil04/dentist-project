@@ -2655,3 +2655,124 @@ th {
     padding: 1.35rem;
   }
 }
+
+/* ==========================================================================
+   Treatment Specialities 12-Icon Showcase Grid
+   ========================================================================== */
+.treatment-icons-section {
+  background: var(--surface);
+  padding: 3.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.treatment-icons-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.treatment-icon-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.85rem;
+  min-height: 148px;
+  padding: 1.35rem 0.9rem;
+  background: #ffffff;
+  border: 1.5px solid #e6eaef;
+  border-radius: 14px;
+  color: #1c2838;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(15, 35, 52, 0.04);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, color 0.22s ease;
+}
+
+.treatment-icon-card svg {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  color: #364152;
+  transition: color 0.22s ease, transform 0.22s ease;
+}
+
+.treatment-icon-card span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.treatment-icon-card:hover,
+.treatment-icon-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: #b42323;
+  color: #b42323;
+  box-shadow: 0 12px 26px rgba(180, 35, 35, 0.14);
+  outline: none;
+}
+
+.treatment-icon-card:hover svg,
+.treatment-icon-card:focus-visible svg {
+  color: #b42323;
+  transform: scale(1.06);
+}
+
+.treatment-icons-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 2.15rem;
+}
+
+.btn-view-all-services {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.88rem 2.15rem;
+  border-radius: 999px;
+  background: #b42323;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.96rem;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(180, 35, 35, 0.22);
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-view-all-services:hover,
+.btn-view-all-services:focus-visible {
+  background: #961c1c;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(180, 35, 35, 0.28);
+}
+
+@media (max-width: 1080px) {
+  .treatment-icons-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .treatment-icons-section {
+    padding: 2.4rem 0;
+  }
+  .treatment-icons-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .treatment-icon-card {
+    min-height: 122px;
+    padding: 1rem 0.65rem;
+    gap: 0.6rem;
+  }
+  .treatment-icon-card svg {
+    width: 38px;
+    height: 38px;
+  }
+  .treatment-icon-card span {
+    font-size: 0.82rem;
+  }
+}

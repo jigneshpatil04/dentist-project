@@ -197,6 +197,72 @@ function get_faqs(): array
     ];
 }
 
+function get_specialty_treatment_cards(): array
+{
+    return [
+        [
+            'id' => 'braces',
+            'title' => 'Teeth Braces',
+            'href' => 'book.php?service=Braces+or+Aligner',
+        ],
+        [
+            'id' => 'ulcers',
+            'title' => 'Mouth Ulcers',
+            'href' => 'services.php',
+        ],
+        [
+            'id' => 'implant',
+            'title' => 'Dental Implant',
+            'href' => 'services.php',
+        ],
+        [
+            'id' => 'aligners',
+            'title' => 'Aligners',
+            'href' => 'book.php?service=Braces+or+Aligner',
+        ],
+        [
+            'id' => 'kids',
+            'title' => 'Kids Dentistry',
+            'href' => 'services.php',
+        ],
+        [
+            'id' => 'laser',
+            'title' => 'Laser Dentistry',
+            'href' => 'services.php',
+        ],
+        [
+            'id' => 'rct',
+            'title' => 'Root Canal Treatment',
+            'href' => 'book.php?service=Root+Canal+Treatment',
+        ],
+        [
+            'id' => 'crowns',
+            'title' => 'Dental Crowns',
+            'href' => 'book.php?service=Composite+Restoration',
+        ],
+        [
+            'id' => 'fillings',
+            'title' => 'Dental Fillings',
+            'href' => 'book.php?service=Composite+Restoration',
+        ],
+        [
+            'id' => 'wisdom',
+            'title' => 'Wisdom Teeth Extraction',
+            'href' => 'book.php?service=Disimpaction+or+Wisdom+Tooth+Removal',
+        ],
+        [
+            'id' => 'dentures',
+            'title' => 'Dentures',
+            'href' => 'services.php',
+        ],
+        [
+            'id' => 'gum',
+            'title' => 'Advanced Gum Treatment',
+            'href' => 'services.php',
+        ],
+    ];
+}
+
 function get_time_slots(): array
 {
     return [

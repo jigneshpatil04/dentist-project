@@ -90,6 +90,8 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
   </div>
 </section>
 
+<?php include __DIR__ . '/includes/treatment-icons-section.php'; ?>
+
 <!-- Interactive Services Showcase -->
 <section class="section">
   <div class="container">
