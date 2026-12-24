@@ -105,14 +105,6 @@ $activePage = 'book';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<section class="page-banner">
-  <div class="container">
-    <span class="eyebrow"><?= h(t('Online Scheduling')) ?></span>
-    <h1><?= h(t('Book your visit in 60 seconds.')) ?></h1>
-    <p><?= h(t('Choose your treatment, preferred dentist, and time window. Our care coordinator will send an instant confirmation.')) ?></p>
-  </div>
-</section>
-
 <section class="section">
   <div class="container booking-layout">
     <div>
