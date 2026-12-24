@@ -351,6 +351,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_and_syn
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_review') {
     $reviewer = trim((string) ($_POST['google_reviewer_name'] ?? ''));
     $rating = max(1, min(5, (int) ($_POST['google_review_rating'] ?? 5)));
+    $reviewDate = trim((string) ($_POST['google_review_date'] ?? ''));
     $comment = trim((string) ($_POST['google_review_comment'] ?? ''));
     if ($reviewer !== '' && $comment !== '') {
         save_patient_feedback([
@@ -358,7 +359,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_r
             'patient_name' => $reviewer,
             'phone' => '',
             'doctor' => $clinic['name'],
-            'category_name' => 'Google Maps Review',
+            'category_name' => $reviewDate !== '' ? $reviewDate : 'Google Maps Review',
             'rating' => $rating,
             'comment' => $comment,
             'source' => 'google_maps',
@@ -1443,7 +1444,7 @@ require_once __DIR__ . '/includes/header.php';
           </div>
         </form>
 
-        <details style="background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.85rem 1rem;">
+        <details <?= empty($feedbackList) ? 'open' : '' ?> style="background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.85rem 1rem;">
           <summary style="cursor:pointer; font-weight:700; color:var(--primary); font-size:0.92rem;">+ Add / Import a Google Maps Review Manually (No API Key Needed)</summary>
           <form method="POST" action="admin.php" class="form-grid" style="margin-top:0.9rem;">
             <input type="hidden" name="action" value="add_google_review" />
@@ -1461,6 +1462,10 @@ require_once __DIR__ . '/includes/header.php';
                 <option value="2">2 Stars (★★☆☆☆)</option>
                 <option value="1">1 Star (★☆☆☆☆)</option>
               </select>
+            </div>
+            <div class="form-field full">
+              <label for="google_review_date">Review Date / Time Label (Optional)</label>
+              <input type="text" id="google_review_date" name="google_review_date" class="form-control" placeholder="e.g. 2 weeks ago or December 2026" />
             </div>
             <div class="form-field full">
               <label for="google_review_comment">Review Text from Google Maps *</label>

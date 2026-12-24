@@ -299,7 +299,7 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
         ];
       ?>
       <div class="testimonials-grid">
-        <?php foreach (array_slice($feedbackList, 0, 6) as $fb): ?>
+        <?php foreach ($feedbackList as $fb): ?>
           <?php
             $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
             $source = (string) ($fb['source'] ?? 'whatsapp');
@@ -311,9 +311,12 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
             $doctorName = trim((string) ($fb['doctor'] ?? ''));
             $relTime = trim((string) ($fb['relative_time'] ?? ''));
             $createdRaw = trim((string) ($fb['created_at'] ?? ''));
+            $customTime = ($categoryName !== '' && $categoryName !== 'Google Maps Review' && $categoryName !== 'Dental Treatment') ? $categoryName : '';
             $createdFormatted = $relTime !== ''
                 ? $relTime
-                : (($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : '');
+                : ($customTime !== ''
+                    ? $customTime
+                    : (($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : ''));
           ?>
           <article class="testimonial-card">
             <div>
