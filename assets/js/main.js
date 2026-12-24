@@ -786,4 +786,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 11. Google Reviews Horizontal Carousel Navigation
+  const gmapsTrack = document.getElementById('gmapsCardsTrack');
+  if (gmapsTrack) {
+    const prevBtn = document.querySelector('.gmaps-nav-btn.is-prev');
+    const nextBtn = document.querySelector('.gmaps-nav-btn.is-next');
+    const scrollByCard = (dir) => {
+      const firstCard = gmapsTrack.querySelector('.gmaps-review-card');
+      const step = firstCard ? firstCard.getBoundingClientRect().width + 20 : 320;
+      gmapsTrack.scrollBy({ left: dir * step, behavior: 'smooth' });
+    };
+    if (prevBtn) prevBtn.addEventListener('click', () => scrollByCard(-1));
+    if (nextBtn) nextBtn.addEventListener('click', () => scrollByCard(1));
+  }
 });

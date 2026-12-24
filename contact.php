@@ -2,7 +2,6 @@
 require_once __DIR__ . '/includes/session.php';
 start_clinic_session();
 require_once __DIR__ . '/config/storage.php';
-require_once __DIR__ . '/config/google-reviews.php';
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -51,9 +50,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $pageTitle = 'Contact & Directions';
 $activePage = 'contact';
 require_once __DIR__ . '/includes/header.php';
-$googleSettings = get_google_reviews_settings();
-$googleMapsUrl = get_google_maps_clinic_url($googleSettings);
-$googleEmbedUrl = get_google_maps_embed_url($googleSettings);
 ?>
 
 <section class="page-banner">
@@ -142,24 +138,7 @@ $googleEmbedUrl = get_google_maps_embed_url($googleSettings);
 
       <div class="card-panel">
         <h3><?= h(t('Parking & Accessibility')) ?></h3>
-        <p style="margin-bottom:0.85rem;">Convenient parking is available near Madhuram Circle with elevator access to the 3rd floor (Shop no 13, Aatman, Madhuram-2, Dindoli, Surat). Wheelchair-accessible support is available upon request.</p>
-        <div class="gmaps-embed-frame" style="height:240px; border-radius:var(--radius-sm); overflow:hidden; margin-bottom:0.85rem;">
-          <iframe
-            title="<?= h($clinic['name']) ?> Google Maps"
-            src="<?= h($googleEmbedUrl) ?>"
-            loading="lazy"
-            referrerpolicy="no-referrer-when-downgrade"
-            allowfullscreen
-          ></iframe>
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:0.55rem;">
-          <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
-            <?= h(t('Open in Google Maps')) ?> →
-          </a>
-          <a href="index.php#patient-feedback" class="btn btn-outline btn-sm">
-            ★ <?= h(t('Google Maps Reviews')) ?>
-          </a>
-        </div>
+        <p style="margin-bottom:0;">Convenient parking is available near Madhuram Circle with elevator access to the 3rd floor (Shop no 13, Aatman, Madhuram-2, Dindoli, Surat). Wheelchair-accessible support is available upon request.</p>
       </div>
     </aside>
   </div>

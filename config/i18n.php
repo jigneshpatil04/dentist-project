@@ -322,6 +322,7 @@ function get_translations_map(): array
             'Get Directions on Google Maps' => 'Google Maps પર દિશા મેળવો',
             'Open in Google Maps' => 'Google Maps માં ખોલો',
             'Google Maps Reviews' => 'Google Maps રિવ્યૂ',
+            'Write a review' => 'રિવ્યૂ લખો',
         ],
         'hi' => [
             // Navigation & Header/Footer
@@ -564,6 +565,7 @@ function get_translations_map(): array
             'Get Directions on Google Maps' => 'Google Maps पर दिशा प्राप्त करें',
             'Open in Google Maps' => 'Google Maps में खोलें',
             'Google Maps Reviews' => 'Google Maps रिव्यू',
+            'Write a review' => 'रिव्यू लिखें',
         ],
         'mr' => [
             // Navigation & Header/Footer
@@ -806,6 +808,7 @@ function get_translations_map(): array
             'Get Directions on Google Maps' => 'Google Maps वर दिशा मिळवा',
             'Open in Google Maps' => 'Google Maps मध्ये उघडा',
             'Google Maps Reviews' => 'Google Maps रिव्ह्यू',
+            'Write a review' => 'रिव्ह्यू लिहा',
         ],
     ];
 

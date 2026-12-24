@@ -34,7 +34,6 @@ if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])
 }
 $googleMapsUrl = get_google_maps_clinic_url($googleSettings, $googlePlace);
 $googleWriteReviewUrl = get_google_maps_write_review_url($googleSettings, $googlePlace);
-$googleEmbedUrl = get_google_maps_embed_url($googleSettings);
 $testimonials = get_testimonials();
 $faqs = get_faqs();
 $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', 'Emergency'];
@@ -244,140 +243,111 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
   </div>
 </section>
 
-<!-- Google Maps Clinic Reviews & Location -->
-<section class="section section-dark" id="patient-feedback">
+<!-- Google Reviews Showcase Widget -->
+<section class="gmaps-widget-section" id="patient-feedback">
   <div class="container">
-    <div class="section-header" style="margin-bottom:1.5rem;">
-      <span class="eyebrow"><?= h(t('Google Maps Reviews')) ?></span>
-      <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
-        <h2><?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5 ★ on Google Maps (<?= number_format((int) $googlePlace['user_ratings_total']) ?> reviews)</h2>
-        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> in Dindoli, Surat.</p>
-      <?php elseif ($feedbackCount > 0): ?>
-        <h2><?= h(number_format($avgFeedbackRating, 1)) ?> / 5 stars across <?= $feedbackCount ?> Google Maps <?= $feedbackCount === 1 ? 'review' : 'reviews' ?>.</h2>
-        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> in Dindoli, Surat.</p>
-      <?php else: ?>
-        <h2><?= h(t('Google Maps Reviews & Clinic Location')) ?></h2>
-        <p>Verified patient experiences and live Google Maps listing for <?= h($clinic['name']) ?>, Dindoli, Surat.</p>
-      <?php endif; ?>
-    </div>
-
-    <!-- Google Maps Clinic Summary Bar -->
-    <div class="gmaps-review-banner">
-      <div class="gmaps-banner-left">
-        <span class="gmaps-badge-g" aria-hidden="true">G</span>
-        <div>
-          <strong style="display:block; color:#ffffff; font-size:1.05rem;"><?= h($googlePlace['place_name'] ?: $clinic['name']) ?> — Google Maps</strong>
-          <span style="font-size:0.86rem; color:rgba(255,255,255,0.78);">
-            <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
-              <strong style="color:#f6dcb2;">★ <?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5</strong> · <?= number_format((int) $googlePlace['user_ratings_total']) ?> Google Reviews
-            <?php elseif ($feedbackCount > 0): ?>
-              <strong style="color:#f6dcb2;">★ <?= h(number_format($avgFeedbackRating, 1)) ?> / 5</strong> · <?= $feedbackCount ?> Verified Patient <?= $feedbackCount === 1 ? 'Review' : 'Reviews' ?>
-            <?php else: ?>
-              Madhuram Circle, New Dindoli, Surat, Gujarat 394210
-            <?php endif; ?>
+    <?php
+      $summaryCount = !empty($googlePlace['user_ratings_total']) ? (int) $googlePlace['user_ratings_total'] : $feedbackCount;
+      $summaryRating = !empty($googlePlace['rating']) ? (float) $googlePlace['rating'] : ($feedbackCount > 0 ? $avgFeedbackRating : 5.0);
+      $summaryStarsCount = max(1, min(5, (int) round($summaryRating)));
+      $avatarColors = ['#00897b', '#7e57c2', '#ef6c00', '#1e88e5', '#2e7d32', '#ad1457'];
+      $ratingLabels = [
+          5 => 'Excellent care and comfortable visit.',
+          4 => 'Very good experience with gentle treatment.',
+          3 => 'Good overall clinic experience.',
+          2 => 'Fair experience — thank you for the feedback.',
+          1 => 'Thank you for sharing your honest feedback.',
+      ];
+    ?>
+    <div class="gmaps-widget-shell">
+      <div class="gmaps-widget-summary">
+        <div class="gmaps-summary-brand">
+          <span class="gmaps-summary-logo" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="36" height="36" rx="10" fill="#0F3D3E"/>
+              <path d="M12.2 10.5C9.9 10.5 8.5 12.4 8.8 15.2C9.2 18.9 11 25.5 13.4 25.5C15 25.5 15.5 21.8 18 21.8C20.5 21.8 21 25.5 22.6 25.5C25 25.5 26.8 18.9 27.2 15.2C27.5 12.4 26.1 10.5 23.8 10.5C21.6 10.5 20.1 11.7 18 11.7C15.9 11.7 14.4 10.5 12.2 10.5Z" stroke="#FBF9F5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="26.5" cy="9.5" r="2.2" fill="#C89F65"/>
+            </svg>
           </span>
+          <strong class="gmaps-summary-name"><?= h($googlePlace['place_name'] ?: $clinic['name']) ?></strong>
         </div>
-      </div>
-      <div class="gmaps-banner-actions">
-        <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="border-color:rgba(255,255,255,0.34); color:#ffffff;">
-          <?= h(t('View on Google Maps')) ?> →
+        <div class="gmaps-summary-stars" aria-label="<?= h(number_format($summaryRating, 1)) ?> out of 5 stars">
+          <?= str_repeat('★', $summaryStarsCount) . str_repeat('☆', 5 - $summaryStarsCount) ?>
+        </div>
+        <div class="gmaps-summary-count">
+          <?= number_format($summaryCount) ?> Google <?= $summaryCount === 1 ? 'review' : 'reviews' ?>
+        </div>
+        <a href="<?= h($googleWriteReviewUrl) ?>" target="_blank" rel="noopener noreferrer" class="gmaps-write-btn">
+          <?= h(t('Write a review')) ?>
         </a>
-        <a href="<?= h($googleWriteReviewUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
-          ★ <?= h(t('Write a Google Review')) ?>
-        </a>
       </div>
-    </div>
 
-    <?php if ($feedbackCount > 0): ?>
-      <?php
-        $ratingLabels = [
-            5 => 'Excellent care and comfortable visit.',
-            4 => 'Very good experience with gentle treatment.',
-            3 => 'Good overall clinic experience.',
-            2 => 'Fair experience — thank you for the feedback.',
-            1 => 'Thank you for sharing your honest feedback.',
-        ];
-      ?>
-      <div class="testimonials-grid">
-        <?php foreach ($feedbackList as $fb): ?>
-          <?php
-            $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
-            $source = (string) ($fb['source'] ?? 'whatsapp');
-            $isGoogle = ($source === 'google_maps');
-            $comment = trim((string) ($fb['comment'] ?? ''));
-            $displayQuote = $comment !== '' ? $comment : ($ratingLabels[$r] ?? 'Thank you for visiting our clinic.');
-            $patientName = trim((string) ($fb['patient_name'] ?? 'Patient')) ?: 'Patient';
-            $categoryName = trim((string) ($fb['category_name'] ?? ($isGoogle ? 'Google Maps Review' : 'Dental Treatment'))) ?: 'Dental Treatment';
-            $doctorName = trim((string) ($fb['doctor'] ?? ''));
-            $relTime = trim((string) ($fb['relative_time'] ?? ''));
-            $createdRaw = trim((string) ($fb['created_at'] ?? ''));
-            $customTime = ($categoryName !== '' && $categoryName !== 'Google Maps Review' && $categoryName !== 'Dental Treatment') ? $categoryName : '';
-            $createdFormatted = $relTime !== ''
-                ? $relTime
-                : ($customTime !== ''
-                    ? $customTime
-                    : (($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : ''));
-          ?>
-          <article class="testimonial-card">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.85rem;">
-                <div class="stars" style="margin-bottom:0;" aria-label="<?= $r ?> out of 5 stars">
-                  <?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?>
+      <div class="gmaps-widget-carousel">
+        <?php if ($feedbackCount > 0): ?>
+          <button type="button" class="gmaps-nav-btn is-prev" aria-label="Previous reviews">‹</button>
+          <div class="gmaps-cards-track" id="gmapsCardsTrack">
+            <?php foreach ($feedbackList as $idx => $fb): ?>
+              <?php
+                $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
+                $comment = trim((string) ($fb['comment'] ?? ''));
+                $displayQuote = $comment !== '' ? $comment : ($ratingLabels[$r] ?? 'Thank you for visiting our clinic.');
+                $patientName = trim((string) ($fb['patient_name'] ?? 'Patient')) ?: 'Patient';
+                $categoryName = trim((string) ($fb['category_name'] ?? '')) ?: '';
+                $relTime = trim((string) ($fb['relative_time'] ?? ''));
+                $createdRaw = trim((string) ($fb['created_at'] ?? ''));
+                $customTime = ($categoryName !== '' && $categoryName !== 'Google Maps Review' && $categoryName !== 'Dental Treatment') ? $categoryName : '';
+                $createdFormatted = $relTime !== ''
+                    ? $relTime
+                    : ($customTime !== ''
+                        ? $customTime
+                        : (($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : ''));
+                $initial = strtoupper(mb_substr($patientName, 0, 1));
+                $avatarColor = $avatarColors[$idx % count($avatarColors)];
+                $authorPhoto = trim((string) ($fb['author_photo'] ?? ''));
+              ?>
+              <article class="gmaps-review-card">
+                <div class="gmaps-card-top">
+                  <div class="gmaps-card-user">
+                    <?php if ($authorPhoto !== ''): ?>
+                      <img src="<?= h($authorPhoto) ?>" alt="<?= h($patientName) ?>" class="gmaps-avatar-img" referrerpolicy="no-referrer" />
+                    <?php else: ?>
+                      <span class="gmaps-avatar" style="background:<?= h($avatarColor) ?>;" aria-hidden="true"><?= h($initial) ?></span>
+                    <?php endif; ?>
+                    <div class="gmaps-user-meta">
+                      <strong><?= h($patientName) ?></strong>
+                      <?php if ($createdFormatted !== ''): ?>
+                        <span><?= h($createdFormatted) ?></span>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                  <span class="gmaps-google-g" aria-label="Google">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+                      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+                    </svg>
+                  </span>
                 </div>
-                <span class="tag" style="background:rgba(255,255,255,0.14); color:#f6dcb2; border:1px solid rgba(255,255,255,0.18);">
-                  <?= $isGoogle ? 'G Google Review · ' . $r . '/5' : $r . ' / 5' ?>
-                </span>
-              </div>
-              <p class="testimonial-quote">“<?= h($displayQuote) ?>”</p>
-            </div>
-            <div class="testimonial-author">
-              <strong><?= h($patientName) ?></strong>
-              <span><?= h($clinic['name']) ?></span>
-              <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
-                Google Maps Review<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
-              </small>
-            </div>
-          </article>
-        <?php endforeach; ?>
-      </div>
-    <?php else: ?>
-      <div class="testimonial-card" style="text-align:center; padding:2rem;">
-        <p style="margin:0 0 1rem; color:rgba(255,255,255,0.88);">
-          No synced Google Maps reviews cached yet. Open the Google Maps listing below to read patient reviews, or connect your Google Places API key in the Staff Portal to display live Google reviews here automatically.
-        </p>
-        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:0.75rem;">
-          <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
-            View Google Maps Reviews →
-          </a>
-        </div>
-      </div>
-    <?php endif; ?>
 
-    <!-- Interactive Google Map of Dr. Ketan's Advanced Dental Clinic -->
-    <div class="gmaps-embed-card">
-      <div class="gmaps-embed-info">
-        <span class="eyebrow" style="background:rgba(255,255,255,0.14); color:#f6dcb2;"><?= h(t('Find Us on Google Maps')) ?></span>
-        <h3 style="color:#ffffff; margin:0.25rem 0 0.5rem;"><?= h($clinic['name']) ?></h3>
-        <p style="color:rgba(255,255,255,0.8); font-size:0.92rem; margin:0 0 1rem;">
-          <?= h($clinic['address']) ?>, <?= h($clinic['city_state']) ?>
-        </p>
-        <div style="display:flex; flex-wrap:wrap; gap:0.65rem;">
-          <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
-            <?= h(t('Get Directions on Google Maps')) ?> →
-          </a>
-          <a href="book.php" class="btn btn-outline btn-sm" style="border-color:rgba(255,255,255,0.34); color:#ffffff;">
-            <?= h(t('Book Appointment')) ?>
-          </a>
-        </div>
-      </div>
-      <div class="gmaps-embed-frame">
-        <iframe
-          title="<?= h($clinic['name']) ?> Google Maps Location"
-          src="<?= h($googleEmbedUrl) ?>"
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-          allowfullscreen
-        ></iframe>
+                <div class="gmaps-card-stars-row">
+                  <span class="gmaps-card-stars" aria-label="<?= $r ?> out of 5 stars"><?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?></span>
+                  <svg class="gmaps-verified-tick" viewBox="0 0 24 24" width="16" height="16" aria-label="Verified review">
+                    <path fill="#1a73e8" d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12z"/>
+                    <path fill="#ffffff" d="M10.09 16.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z"/>
+                  </svg>
+                </div>
+
+                <p class="gmaps-card-text"><?= h($displayQuote) ?></p>
+              </article>
+            <?php endforeach; ?>
+          </div>
+          <button type="button" class="gmaps-nav-btn is-next" aria-label="Next reviews">›</button>
+        <?php else: ?>
+          <div style="padding:1.5rem; text-align:center; color:var(--muted); width:100%;">
+            No Google reviews added yet.
+          </div>
+        <?php endif; ?>
       </div>
     </div>
   </div>

@@ -1,5 +1,41 @@
 [
     {
+        "id": "gmap_tejas_patil_01",
+        "reference_code": "GMAPS-TP01",
+        "patient_name": "Tejas Patil",
+        "phone": "",
+        "doctor": "Dr. Ketan's Advanced Dental Clinic",
+        "category_name": "4 weeks ago",
+        "rating": 5,
+        "comment": "Great experience! The doctor was very gentle, professional, and explained everything clearly. Clean clinic and friendly staff.",
+        "source": "google_maps",
+        "created_at": "2026-11-26 10:00:00"
+    },
+    {
+        "id": "gmap_chirag_patil_02",
+        "reference_code": "GMAPS-CP02",
+        "patient_name": "chirag patil",
+        "phone": "",
+        "doctor": "Dr. Ketan's Advanced Dental Clinic",
+        "category_name": "4 weeks ago",
+        "rating": 5,
+        "comment": "Best treatment i ever had for teeth and good doctor and good staff ❤️",
+        "source": "google_maps",
+        "created_at": "2026-11-26 09:30:00"
+    },
+    {
+        "id": "1798027386219",
+        "reference_code": "LDS-285E28",
+        "patient_name": "Jignesh Rajaram Patil",
+        "phone": "919322159403",
+        "doctor": "Dr.Ketan Chudhari",
+        "category_name": "Root Canal Treatment",
+        "rating": 5,
+        "comment": "",
+        "source": "whatsapp",
+        "created_at": "2026-12-23 17:33:06"
+    },
+    {
         "id": "1797399561781",
         "reference_code": "LDS-D384E5",
         "patient_name": "tejas patil",
