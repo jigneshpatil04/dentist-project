@@ -3,10 +3,14 @@ $pageTitle = 'Modern Gentle Dentistry in Dindoli, Surat';
 $activePage = 'home';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/config/storage.php';
+require_once __DIR__ . '/config/google-reviews.php';
 
 $services = get_dental_services();
 $doctors = get_doctors();
-$feedbackList = get_patient_feedback();
+$googleSettings = get_google_reviews_settings();
+$reviewBundle = get_combined_clinic_reviews(true);
+$googlePlace = $reviewBundle['google'];
+$feedbackList = $reviewBundle['reviews'];
 $feedbackCount = count($feedbackList);
 $avgFeedbackRating = 0.0;
 if ($feedbackCount > 0) {
@@ -17,12 +21,20 @@ if ($feedbackCount > 0) {
     $avgFeedbackRating = round($sumRating / $feedbackCount, 1);
 }
 $heroStats = $clinic['stats'];
-if ($feedbackCount > 0) {
+if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])) {
+    $heroStats[0] = [
+        'value' => number_format((float) $googlePlace['rating'], 1) . ' / 5',
+        'label' => number_format((int) $googlePlace['user_ratings_total']) . ' Google Maps Reviews',
+    ];
+} elseif ($feedbackCount > 0) {
     $heroStats[0] = [
         'value' => number_format($avgFeedbackRating, 1) . ' / 5',
         'label' => $feedbackCount . ' Verified ' . ($feedbackCount === 1 ? 'Review' : 'Reviews'),
     ];
 }
+$googleMapsUrl = get_google_maps_clinic_url($googleSettings, $googlePlace);
+$googleWriteReviewUrl = get_google_maps_write_review_url($googleSettings, $googlePlace);
+$googleEmbedUrl = get_google_maps_embed_url($googleSettings);
 $testimonials = get_testimonials();
 $faqs = get_faqs();
 $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', 'Emergency'];
@@ -232,18 +244,48 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
   </div>
 </section>
 
-<!-- Patient Feedback & Ratings -->
+<!-- Google Maps & Patient Feedback Reviews -->
 <section class="section section-dark" id="patient-feedback">
   <div class="container">
-    <div class="section-header">
-      <span class="eyebrow"><?= h(t('Patient Feedback & Ratings')) ?></span>
-      <?php if ($feedbackCount > 0): ?>
+    <div class="section-header" style="margin-bottom:1.5rem;">
+      <span class="eyebrow"><?= h(t('Google Maps & Patient Reviews')) ?></span>
+      <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
+        <h2><?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5 ★ on Google Maps (<?= number_format((int) $googlePlace['user_ratings_total']) ?> reviews)</h2>
+        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> alongside direct patient WhatsApp feedback.</p>
+      <?php elseif ($feedbackCount > 0): ?>
         <h2><?= h(number_format($avgFeedbackRating, 1)) ?> / 5 stars across <?= $feedbackCount ?> verified patient <?= $feedbackCount === 1 ? 'review' : 'reviews' ?>.</h2>
-        <p>Real ratings and feedback collected directly from our patients via WhatsApp after their dental visit.</p>
+        <p>Google Maps reviews and verified WhatsApp patient feedback for <?= h($clinic['name']) ?>.</p>
       <?php else: ?>
-        <h2><?= h(t('Verified patient feedback & ratings.')) ?></h2>
-        <p><?= h(t('Patient ratings and reviews shared after visiting Dr. Ketan\'s Advanced Dental Clinic will appear here.')) ?></p>
+        <h2><?= h(t('Google Maps Reviews & Clinic Location')) ?></h2>
+        <p>Verified patient experiences and live Google Maps listing for <?= h($clinic['name']) ?>, Dindoli, Surat.</p>
       <?php endif; ?>
+    </div>
+
+    <!-- Google Maps Clinic Summary Bar -->
+    <div class="gmaps-review-banner">
+      <div class="gmaps-banner-left">
+        <span class="gmaps-badge-g" aria-hidden="true">G</span>
+        <div>
+          <strong style="display:block; color:#ffffff; font-size:1.05rem;"><?= h($googlePlace['place_name'] ?: $clinic['name']) ?> — Google Maps</strong>
+          <span style="font-size:0.86rem; color:rgba(255,255,255,0.78);">
+            <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
+              <strong style="color:#f6dcb2;">★ <?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5</strong> · <?= number_format((int) $googlePlace['user_ratings_total']) ?> Google Reviews
+            <?php elseif ($feedbackCount > 0): ?>
+              <strong style="color:#f6dcb2;">★ <?= h(number_format($avgFeedbackRating, 1)) ?> / 5</strong> · <?= $feedbackCount ?> Verified Patient <?= $feedbackCount === 1 ? 'Review' : 'Reviews' ?>
+            <?php else: ?>
+              Madhuram Circle, New Dindoli, Surat, Gujarat 394210
+            <?php endif; ?>
+          </span>
+        </div>
+      </div>
+      <div class="gmaps-banner-actions">
+        <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="border-color:rgba(255,255,255,0.34); color:#ffffff;">
+          <?= h(t('View on Google Maps')) ?> →
+        </a>
+        <a href="<?= h($googleWriteReviewUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
+          ★ <?= h(t('Write a Google Review')) ?>
+        </a>
+      </div>
     </div>
 
     <?php if ($feedbackCount > 0): ?>
@@ -260,13 +302,18 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
         <?php foreach (array_slice($feedbackList, 0, 6) as $fb): ?>
           <?php
             $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
+            $source = (string) ($fb['source'] ?? 'whatsapp');
+            $isGoogle = ($source === 'google_maps');
             $comment = trim((string) ($fb['comment'] ?? ''));
             $displayQuote = $comment !== '' ? $comment : ($ratingLabels[$r] ?? 'Thank you for visiting our clinic.');
             $patientName = trim((string) ($fb['patient_name'] ?? 'Patient')) ?: 'Patient';
-            $categoryName = trim((string) ($fb['category_name'] ?? 'Dental Treatment')) ?: 'Dental Treatment';
+            $categoryName = trim((string) ($fb['category_name'] ?? ($isGoogle ? 'Google Maps Review' : 'Dental Treatment'))) ?: 'Dental Treatment';
             $doctorName = trim((string) ($fb['doctor'] ?? ''));
+            $relTime = trim((string) ($fb['relative_time'] ?? ''));
             $createdRaw = trim((string) ($fb['created_at'] ?? ''));
-            $createdFormatted = ($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : '';
+            $createdFormatted = $relTime !== ''
+                ? $relTime
+                : (($createdRaw !== '' && strtotime($createdRaw) !== false) ? date('M j, Y', strtotime($createdRaw)) : '');
           ?>
           <article class="testimonial-card">
             <div>
@@ -275,37 +322,68 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
                   <?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?>
                 </div>
                 <span class="tag" style="background:rgba(255,255,255,0.14); color:#f6dcb2; border:1px solid rgba(255,255,255,0.18);">
-                  <?= $r ?> / 5
+                  <?= $isGoogle ? 'G Google Review · ' . $r . '/5' : $r . ' / 5' ?>
                 </span>
               </div>
               <p class="testimonial-quote">“<?= h($displayQuote) ?>”</p>
             </div>
             <div class="testimonial-author">
               <strong><?= h($patientName) ?></strong>
-              <span><?= h($categoryName) ?><?= $doctorName !== '' ? ' · ' . h($doctorName) : '' ?></span>
-              <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
-                Verified Patient Feedback<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
-              </small>
+              <?php if ($isGoogle): ?>
+                <span><?= h($clinic['name']) ?></span>
+                <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
+                  Google Maps Review<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
+                </small>
+              <?php else: ?>
+                <span><?= h($categoryName) ?><?= $doctorName !== '' ? ' · ' . h($doctorName) : '' ?></span>
+                <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
+                  Verified Patient Feedback<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
+                </small>
+              <?php endif; ?>
             </div>
           </article>
         <?php endforeach; ?>
       </div>
     <?php else: ?>
-      <div class="testimonials-grid">
-        <?php foreach ($testimonials as $item): ?>
-          <article class="testimonial-card">
-            <div>
-              <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
-              <p class="testimonial-quote">“<?= h($item['quote']) ?>”</p>
-            </div>
-            <div class="testimonial-author">
-              <strong><?= h($item['name']) ?></strong>
-              <span><?= h($item['treatment']) ?></span>
-            </div>
-          </article>
-        <?php endforeach; ?>
+      <div class="testimonial-card" style="text-align:center; padding:2rem;">
+        <p style="margin:0 0 1rem; color:rgba(255,255,255,0.88);">
+          No synced Google Maps reviews cached yet. Open the Google Maps listing below to read patient reviews, or connect your Google Places API key in the Staff Portal to display live Google reviews here automatically.
+        </p>
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:0.75rem;">
+          <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
+            View Google Maps Reviews →
+          </a>
+        </div>
       </div>
     <?php endif; ?>
+
+    <!-- Interactive Google Map of Dr. Ketan's Advanced Dental Clinic -->
+    <div class="gmaps-embed-card">
+      <div class="gmaps-embed-info">
+        <span class="eyebrow" style="background:rgba(255,255,255,0.14); color:#f6dcb2;"><?= h(t('Find Us on Google Maps')) ?></span>
+        <h3 style="color:#ffffff; margin:0.25rem 0 0.5rem;"><?= h($clinic['name']) ?></h3>
+        <p style="color:rgba(255,255,255,0.8); font-size:0.92rem; margin:0 0 1rem;">
+          <?= h($clinic['address']) ?>, <?= h($clinic['city_state']) ?>
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:0.65rem;">
+          <a href="<?= h($googleMapsUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">
+            <?= h(t('Get Directions on Google Maps')) ?> →
+          </a>
+          <a href="book.php" class="btn btn-outline btn-sm" style="border-color:rgba(255,255,255,0.34); color:#ffffff;">
+            <?= h(t('Book Appointment')) ?>
+          </a>
+        </div>
+      </div>
+      <div class="gmaps-embed-frame">
+        <iframe
+          title="<?= h($clinic['name']) ?> Google Maps Location"
+          src="<?= h($googleEmbedUrl) ?>"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          allowfullscreen
+        ></iframe>
+      </div>
+    </div>
   </div>
 </section>
 

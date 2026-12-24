@@ -314,6 +314,14 @@ function get_translations_map(): array
             'Dentures' => 'દાંતનું ચોકઠું (ડેન્ચર્સ)',
             'Advanced Gum Treatment' => 'એડવાન્સ્ડ પેઢાંની સારવાર',
             'View All Services' => 'બધી સેવાઓ જુઓ',
+            'Google Maps & Patient Reviews' => 'Google Maps અને દર્દીઓના રિવ્યૂ',
+            'Google Maps Reviews & Clinic Location' => 'Google Maps રિવ્યૂ અને ક્લિનિક લોકેશન',
+            'View on Google Maps' => 'Google Maps પર જુઓ',
+            'Write a Google Review' => 'Google રિવ્યૂ લખો',
+            'Find Us on Google Maps' => 'Google Maps પર અમને શોધો',
+            'Get Directions on Google Maps' => 'Google Maps પર દિશા મેળવો',
+            'Open in Google Maps' => 'Google Maps માં ખોલો',
+            'Google Maps Reviews' => 'Google Maps રિવ્યૂ',
         ],
         'hi' => [
             // Navigation & Header/Footer
@@ -548,6 +556,14 @@ function get_translations_map(): array
             'Dentures' => 'डेंचर (बत्तीसी)',
             'Advanced Gum Treatment' => 'एडवांस्ड मसूड़ों का इलाज',
             'View All Services' => 'सभी सेवाएं देखें',
+            'Google Maps & Patient Reviews' => 'Google Maps और मरीज़ों के रिव्यू',
+            'Google Maps Reviews & Clinic Location' => 'Google Maps रिव्यू और क्लिनिक लोकेशन',
+            'View on Google Maps' => 'Google Maps पर देखें',
+            'Write a Google Review' => 'Google रिव्यू लिखें',
+            'Find Us on Google Maps' => 'Google Maps पर हमें खोजें',
+            'Get Directions on Google Maps' => 'Google Maps पर दिशा प्राप्त करें',
+            'Open in Google Maps' => 'Google Maps में खोलें',
+            'Google Maps Reviews' => 'Google Maps रिव्यू',
         ],
         'mr' => [
             // Navigation & Header/Footer
@@ -782,6 +798,14 @@ function get_translations_map(): array
             'Dentures' => 'कवळी (डेंचर्स)',
             'Advanced Gum Treatment' => 'प्रगत हिरड्यांचे उपचार',
             'View All Services' => 'सर्व सेवा पहा',
+            'Google Maps & Patient Reviews' => 'Google Maps आणि रुग्णांचे रिव्ह्यू',
+            'Google Maps Reviews & Clinic Location' => 'Google Maps रिव्ह्यू आणि क्लिनिक लोकेशन',
+            'View on Google Maps' => 'Google Maps वर पहा',
+            'Write a Google Review' => 'Google रिव्ह्यू लिहा',
+            'Find Us on Google Maps' => 'Google Maps वर आम्हाला शोधा',
+            'Get Directions on Google Maps' => 'Google Maps वर दिशा मिळवा',
+            'Open in Google Maps' => 'Google Maps मध्ये उघडा',
+            'Google Maps Reviews' => 'Google Maps रिव्ह्यू',
         ],
     ];
 

@@ -115,6 +115,11 @@ function ensure_mysql_schema(PDO $pdo): void
                 settings_json TEXT NOT NULL,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )",
+            "CREATE TABLE IF NOT EXISTS google_reviews_store (
+                id SMALLINT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en'",
         ];
     } else {
@@ -197,6 +202,12 @@ function ensure_mysql_schema(PDO $pdo): void
             "CREATE TABLE IF NOT EXISTS `whatsapp_settings` (
                 `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
                 `settings_json` LONGTEXT NOT NULL,
+                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `google_reviews_store` (
+                `id` TINYINT UNSIGNED NOT NULL,
+                `payload_json` LONGTEXT NOT NULL,
                 `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
