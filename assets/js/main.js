@@ -786,4 +786,81 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 11. Specialty Treatment Detail Modal (12 Dental Treatments)
+  const treatmentModal = document.getElementById('treatmentDetailModal');
+  const treatmentsMap = window.LUMINA_TREATMENTS || null;
+  if (treatmentModal && treatmentsMap) {
+    const tIcon = document.getElementById('treatmentModalIcon');
+    const tCat = document.getElementById('treatmentModalCategory');
+    const tTitle = document.getElementById('treatmentModalTitle');
+    const tOverview = document.getElementById('treatmentModalOverview');
+    const tDuration = document.getElementById('treatmentModalDuration');
+    const tRecovery = document.getElementById('treatmentModalRecovery');
+    const tFee = document.getElementById('treatmentModalFee');
+    const tWhen = document.getElementById('treatmentModalWhen');
+    const tProc = document.getElementById('treatmentModalProcedure');
+    const tCare = document.getElementById('treatmentModalCare');
+    const tBook = document.getElementById('treatmentModalBookBtn');
+    const tFull = document.getElementById('treatmentModalFullLink');
+    const tClose = document.getElementById('treatmentModalClose');
+
+    const fillList = (ul, items) => {
+      if (!ul) return;
+      ul.innerHTML = '';
+      (Array.isArray(items) ? items : []).forEach((line) => {
+        const li = document.createElement('li');
+        li.textContent = String(line);
+        ul.appendChild(li);
+      });
+    };
+
+    const openTreatmentModal = (id) => {
+      const info = treatmentsMap[id];
+      if (!info) return;
+      if (tIcon) tIcon.innerHTML = info.svg || '';
+      if (tCat) tCat.textContent = info.category || 'Dental Care';
+      if (tTitle) tTitle.textContent = info.title || '';
+      if (tOverview) tOverview.textContent = info.overview || info.short || '';
+      if (tDuration) tDuration.textContent = info.duration || '';
+      if (tRecovery) tRecovery.textContent = info.recovery || '';
+      if (tFee) tFee.textContent = info.starting_fee || '';
+      if (tProc) tProc.textContent = info.procedure || '';
+      fillList(tWhen, info.when_needed);
+      fillList(tCare, info.care_tips);
+      if (tBook) tBook.href = info.book_url || 'book.php';
+      if (tFull) tFull.href = info.detail_url || 'treatment.php';
+
+      treatmentModal.removeAttribute('hidden');
+      treatmentModal.hidden = false;
+      treatmentModal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    };
+
+    const closeTreatmentModal = () => {
+      treatmentModal.setAttribute('hidden', '');
+      treatmentModal.hidden = true;
+      treatmentModal.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+
+    document.querySelectorAll('.js-treatment-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        const id = card.getAttribute('data-treatment-id');
+        if (id && treatmentsMap[id]) {
+          e.preventDefault();
+          openTreatmentModal(id);
+        }
+      });
+    });
+
+    if (tClose) tClose.addEventListener('click', closeTreatmentModal);
+    treatmentModal.addEventListener('click', (e) => {
+      if (e.target === treatmentModal) closeTreatmentModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !treatmentModal.hasAttribute('hidden')) closeTreatmentModal();
+    });
+  }
+
 });
