@@ -9,7 +9,7 @@ A complete, responsive dental clinic website built for XAMPP (PHP 8.1+ with MySQ
 - `about.php` — Clinic philosophy, 3D/Airflow technology highlights, and patient comfort menu.
 - `book.php` — Online appointment request form with time-slot picker, CSRF protection, validation, and printable reference confirmation.
 - `contact.php` — Contact inquiry form, clinic hours, emergency phone, and parking details.
-- `admin.php` — Staff Reception Portal (demo login: `admin` / `lumina2026`) to review and update appointment statuses, send background WhatsApp confirmations, and read contact inquiries.
+- `admin.php` — Staff Reception Portal to review and update appointment statuses, send background WhatsApp confirmations, and read contact inquiries.
 - `whatsapp-service/` — Local Node.js WhatsApp background service (`http://127.0.0.1:3001`) so clicking **Confirm** sends confirmation messages automatically in the background without opening a WhatsApp browser tab.
 
 ## Automatic Background WhatsApp Setup

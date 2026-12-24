@@ -14,7 +14,7 @@ if (!defined('ADMIN_USER')) {
     define('ADMIN_USER', getenv('LUMINA_ADMIN_USER') ?: 'admin');
 }
 if (!defined('ADMIN_PASS')) {
-    define('ADMIN_PASS', getenv('LUMINA_ADMIN_PASS') ?: 'lumina2026');
+    define('ADMIN_PASS', getenv('LUMINA_ADMIN_PASS') ?: 'ketan');
 }
 
 if (isset($_GET['logout'])) {
@@ -548,7 +548,7 @@ require_once __DIR__ . '/includes/header.php';
       <div class="admin-login-wrap">
         <span class="eyebrow" style="margin-bottom:0.5rem;">Clinic Operations</span>
         <h1 style="margin:0 0 0.35rem; font-size:1.75rem;"><?= h(t('Staff Reception Portal')) ?></h1>
-        <p style="margin:0 0 1.25rem; font-size:0.9rem;">Sign in to manage appointments, send WhatsApp updates, and issue digital prescription PDFs. Demo: <code>admin</code> / <code>lumina2026</code></p>
+        <p style="margin:0 0 1.25rem; font-size:0.9rem;">Sign in with your staff credentials to manage appointments, send WhatsApp updates, and issue digital prescription PDFs.</p>
         <?php if ($loginError !== ''): ?>
           <div class="alert alert-error"><?= h($loginError) ?></div>
         <?php endif; ?>
