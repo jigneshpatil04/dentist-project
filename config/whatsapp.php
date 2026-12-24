@@ -218,20 +218,189 @@ function format_whatsapp_phone(string $rawPhone, string $defaultCountryCode = '9
 }
 
 /**
- * Formats the confirmation message including the appointment date and time.
+ * Resolves the target WhatsApp message language ('en', 'gu', 'hi', 'mr').
+ * Priority: explicit override -> appointment's non-English preferred_lang -> active website language -> appointment's preferred_lang -> 'en'.
  */
-function build_confirmation_whatsapp_message(array $appointment, array $clinic): string
+function resolve_whatsapp_message_lang(?string $explicitLang = null, ?array $appointment = null): string
 {
+    $allowed = ['en', 'gu', 'hi', 'mr'];
+    $explicit = strtolower(trim((string) $explicitLang));
+    if ($explicit !== '' && in_array($explicit, $allowed, true)) {
+        return $explicit;
+    }
+
+    $apptLang = strtolower(trim((string) ($appointment['preferred_lang'] ?? '')));
+    if ($apptLang !== '' && $apptLang !== 'en' && in_array($apptLang, $allowed, true)) {
+        return $apptLang;
+    }
+
+    if (function_exists('get_current_lang')) {
+        $siteLang = strtolower(trim((string) get_current_lang()));
+        if (in_array($siteLang, $allowed, true)) {
+            return $siteLang;
+        }
+    }
+
+    if ($apptLang !== '' && in_array($apptLang, $allowed, true)) {
+        return $apptLang;
+    }
+
+    return 'en';
+}
+
+/**
+ * Translates common appointment fields (treatment, dentist placeholder, date) for WhatsApp messages.
+ */
+function translate_whatsapp_service_name(string $service, string $lang): string
+{
+    $map = [
+        'gu' => [
+            'Root Canal Treatment' => 'રૂટ કેનાલ સારવાર (Root Canal Treatment)',
+            'Extraction' => 'દાંત કાઢવા (Extraction)',
+            'Disimpaction or Wisdom Tooth Removal' => 'અક્કલ દાઢ કાઢવી (Wisdom Tooth Removal)',
+            'Composite Restoration' => 'કોમ્પોઝિટ ફિલિંગ (Composite Restoration)',
+            'Braces or Aligner' => 'બ્રેસીસ અથવા અલાઇનર (Braces / Aligner)',
+        ],
+        'hi' => [
+            'Root Canal Treatment' => 'रूट कैनाल ट्रीटमेंट (Root Canal Treatment)',
+            'Extraction' => 'दांत निकालना (Extraction)',
+            'Disimpaction or Wisdom Tooth Removal' => 'अक्ल दाढ़ निकालना (Wisdom Tooth Removal)',
+            'Composite Restoration' => 'कंपोजिट फिलिंग (Composite Restoration)',
+            'Braces or Aligner' => 'ब्रेसेस या अलाइनर (Braces / Aligner)',
+        ],
+        'mr' => [
+            'Root Canal Treatment' => 'रूट कॅनॉल ट्रीटमेंट (Root Canal Treatment)',
+            'Extraction' => 'दात काढणे (Extraction)',
+            'Disimpaction or Wisdom Tooth Removal' => 'अक्कल दाढ काढणे (Wisdom Tooth Removal)',
+            'Composite Restoration' => 'कंपोझिट फिलिंग (Composite Restoration)',
+            'Braces or Aligner' => 'ब्रेसेस किंवा अलाइनर (Braces / Aligner)',
+        ],
+    ];
+
+    return $map[$lang][$service] ?? $service;
+}
+
+function translate_whatsapp_doctor_name(string $doctor, string $lang): string
+{
+    if ($doctor === 'Any Available Dentist' || $doctor === 'Any Available Dentist (Fastest)') {
+        $map = [
+            'gu' => 'કોઈપણ ઉપલબ્ધ ડૉક્ટર',
+            'hi' => 'कोई भी उपलब्ध डॉक्टर',
+            'mr' => 'कोणतेही उपलब्ध डॉक्टर',
+        ];
+        return $map[$lang] ?? $doctor;
+    }
+    return $doctor;
+}
+
+function format_whatsapp_date_localized(string $rawDate, string $lang): string
+{
+    if ($rawDate === '' || strtotime($rawDate) === false) {
+        return $rawDate;
+    }
+
+    $ts = strtotime($rawDate);
+    if ($lang === 'en') {
+        return date('l, M j, Y', $ts);
+    }
+
+    $days = [
+        'gu' => ['Sunday' => 'રવિવાર', 'Monday' => 'સોમવાર', 'Tuesday' => 'મંગળવાર', 'Wednesday' => 'બુધવાર', 'Thursday' => 'ગુરુવાર', 'Friday' => 'શુક્રવાર', 'Saturday' => 'શનિવાર'],
+        'hi' => ['Sunday' => 'रविवार', 'Monday' => 'सोमवार', 'Tuesday' => 'मंगलवार', 'Wednesday' => 'बुधवार', 'Thursday' => 'गुरुवार', 'Friday' => 'शुक्रवार', 'Saturday' => 'शनिवार'],
+        'mr' => ['Sunday' => 'रविवार', 'Monday' => 'सोमवार', 'Tuesday' => 'मंगळवार', 'Wednesday' => 'बुधवार', 'Thursday' => 'गुरुवार', 'Friday' => 'शुक्रवार', 'Saturday' => 'शनिवार'],
+    ];
+    $months = [
+        'gu' => [1 => 'જાન્યુઆરી', 2 => 'ફેબ્રુઆરી', 3 => 'માર્ચ', 4 => 'એપ્રિલ', 5 => 'મે', 6 => 'જૂન', 7 => 'જુલાઈ', 8 => 'ઓગસ્ટ', 9 => 'સપ્ટેમ્બર', 10 => 'ઓક્ટોબર', 11 => 'નવેમ્બર', 12 => 'ડિસેમ્બર'],
+        'hi' => [1 => 'जनवरी', 2 => 'फ़रवरी', 3 => 'मार्च', 4 => 'अप्रैल', 5 => 'मई', 6 => 'जून', 7 => 'जुलाई', 8 => 'अगस्त', 9 => 'सितंबर', 10 => 'अक्टूबर', 11 => 'नवंबर', 12 => 'दिसंबर'],
+        'mr' => [1 => 'जानेवारी', 2 => 'फेब्रुवारी', 3 => 'मार्च', 4 => 'एप्रिल', 5 => 'मे', 6 => 'जून', 7 => 'जुलै', 8 => 'ऑगस्ट', 9 => 'सप्टेंबर', 10 => 'ऑक्टोबर', 11 => 'नोव्हेंबर', 12 => 'डिसेंबर'],
+    ];
+
+    $dayEn = date('l', $ts);
+    $monthNum = (int) date('n', $ts);
+    $dayLocalized = $days[$lang][$dayEn] ?? $dayEn;
+    $monthLocalized = $months[$lang][$monthNum] ?? date('M', $ts);
+
+    return $dayLocalized . ', ' . date('j', $ts) . ' ' . $monthLocalized . ' ' . date('Y', $ts);
+}
+
+/**
+ * Formats the confirmation message including the appointment date and time in English, Gujarati, Hindi, or Marathi.
+ */
+function build_confirmation_whatsapp_message(array $appointment, array $clinic, ?string $lang = null): string
+{
+    $resolvedLang = resolve_whatsapp_message_lang($lang, $appointment);
     $patient = trim((string) ($appointment['patient_name'] ?? 'Patient'));
     $ref = trim((string) ($appointment['reference_code'] ?? ''));
-    $service = trim((string) ($appointment['service'] ?? 'Dental Appointment'));
-    $doctor = trim((string) ($appointment['doctor'] ?? 'Dentist'));
+    $rawService = trim((string) ($appointment['service'] ?? 'Dental Appointment'));
+    $rawDoctor = trim((string) ($appointment['doctor'] ?? 'Dentist'));
     $rawDate = trim((string) ($appointment['preferred_date'] ?? ''));
     $time = trim((string) ($appointment['preferred_time'] ?? ''));
+    $addressLine = trim((string) ($clinic['address'] ?? '')) . ', ' . trim((string) ($clinic['city_state'] ?? ''));
+    $addressLine = trim($addressLine, ', ');
+    $clinicPhone = trim((string) ($clinic['phone'] ?? ''));
 
-    $formattedDate = $rawDate;
-    if ($rawDate !== '' && strtotime($rawDate) !== false) {
-        $formattedDate = date('l, M j, Y', strtotime($rawDate));
+    $service = translate_whatsapp_service_name($rawService, $resolvedLang);
+    $doctor = translate_whatsapp_doctor_name($rawDoctor, $resolvedLang);
+    $formattedDate = format_whatsapp_date_localized($rawDate, $resolvedLang);
+
+    if ($resolvedLang === 'gu') {
+        $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
+        return implode("\n", [
+            "નમસ્તે {$patient},",
+            '',
+            "*{$clinicName}* ખાતે તમારી એપોઇન્ટમેન્ટ *કન્ફર્મ (CONFIRMED)* થઈ ગઈ છે!",
+            '',
+            "રેફરન્સ નંબર: {$ref}",
+            "સારવાર: {$service}",
+            "ડૉક્ટર: {$doctor}",
+            "તારીખ: {$formattedDate}",
+            "સમય: {$time}",
+            '',
+            "ક્લિનિકનું સરનામું: {$addressLine}",
+            "સમય બદલવો છે? કૉલ કરો: {$clinicPhone}.",
+            '',
+            'અમે તમને મળવા આતુર છીએ!',
+        ]);
+    }
+
+    if ($resolvedLang === 'hi') {
+        $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्ते {$patient},",
+            '',
+            "*{$clinicName}* में आपकी अपॉइंटमेंट *कन्फर्म (CONFIRMED)* हो गई है!",
+            '',
+            "रेफ़रेंस नंबर: {$ref}",
+            "उपचार: {$service}",
+            "डॉक्टर: {$doctor}",
+            "तारीख: {$formattedDate}",
+            "समय: {$time}",
+            '',
+            "क्लिनिक का पता: {$addressLine}",
+            "समय बदलना चाहते हैं? कॉल करें: {$clinicPhone}।",
+            '',
+            'हम आपसे मिलने की प्रतीक्षा कर रहे हैं!',
+        ]);
+    }
+
+    if ($resolvedLang === 'mr') {
+        $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्कार {$patient},",
+            '',
+            "*{$clinicName}* येथे तुमची अपॉइंटमेंट *कन्फर्म (CONFIRMED)* झाली आहे!",
+            '',
+            "रेफरन्स क्रमांक: {$ref}",
+            "उपचार: {$service}",
+            "डॉक्टर: {$doctor}",
+            "दिनांक: {$formattedDate}",
+            "वेळ: {$time}",
+            '',
+            "क्लिनिकचा पत्ता: {$addressLine}",
+            "वेळ बदलायची आहे का? कॉल करा: {$clinicPhone}.",
+            '',
+            'आम्ही तुमच्या भेटीची वाट पाहत आहोत!',
+        ]);
     }
 
     return implode("\n", [
@@ -259,13 +428,14 @@ function build_appointment_whatsapp_url(
     array $appointment,
     array $clinic,
     string $defaultCountryCode = '91',
-    string $mode = 'web'
+    string $mode = 'web',
+    ?string $lang = null
 ): string {
     $phone = format_whatsapp_phone((string) ($appointment['phone'] ?? ''), $defaultCountryCode);
     if ($phone === '') {
         return '';
     }
-    $encoded = rawurlencode(build_confirmation_whatsapp_message($appointment, $clinic));
+    $encoded = rawurlencode(build_confirmation_whatsapp_message($appointment, $clinic, $lang));
 
     if ($mode === 'desktop') {
         return "whatsapp://send?phone={$phone}&text={$encoded}";
@@ -734,15 +904,71 @@ function send_whatsapp_via_api(string $formattedPhone, string $message, array $s
 }
 
 /**
- * Formats the short WhatsApp caption sent along with the prescription PDF document.
+ * Formats the short WhatsApp caption sent along with the prescription PDF document in English, Gujarati, Hindi, or Marathi.
  */
-function build_prescription_whatsapp_caption(array $rxData, array $clinic): string
+function build_prescription_whatsapp_caption(array $rxData, array $clinic, ?string $lang = null): string
 {
+    $resolvedLang = resolve_whatsapp_message_lang($lang, $rxData);
     $patient = trim((string) ($rxData['patient_name'] ?? 'Patient'));
     $category = trim((string) ($rxData['category_name'] ?? 'Dental Treatment'));
     $doctor = trim((string) ($rxData['doctor'] ?? 'Dentist'));
     $ref = trim((string) ($rxData['reference_code'] ?? ''));
     $followUp = trim((string) ($rxData['follow_up_date'] ?? ''));
+    $clinicPhone = trim((string) ($clinic['phone'] ?? ''));
+
+    if ($resolvedLang === 'gu') {
+        $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
+        $lines = [
+            "નમસ્તે {$patient},",
+            '',
+            "*{$clinicName}* ની મુલાકાત લેવા બદલ આભાર!",
+            "*{$category}* માટે તમારું *ડિજિટલ ડેન્ટલ પ્રિસ્ક્રિપ્શન (PDF)* આ સાથે જોડેલ છે (રેફરન્સ: {$ref}).",
+            "ડૉક્ટર: {$doctor}",
+        ];
+        if ($followUp !== '') {
+            $lines[] = "આગામી ફોલો-અપ: {$followUp}";
+        }
+        $lines[] = '';
+        $lines[] = 'કૃપા કરીને તમારી દવાઓનો સમય અને સારવાર પછીની સંભાળની સૂચનાઓ જોવા માટે જોડેલ PDF ખોલો.';
+        $lines[] = "કોઈ પ્રશ્ન હોય તો કૉલ કરો: {$clinicPhone}.";
+        return implode("\n", $lines);
+    }
+
+    if ($resolvedLang === 'hi') {
+        $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
+        $lines = [
+            "नमस्ते {$patient},",
+            '',
+            "*{$clinicName}* आने के लिए धन्यवाद!",
+            "*{$category}* के लिए आपका *डिजिटल डेंटल प्रिस्क्रिप्शन (PDF)* संलग्न है (रेफ़रेंस: {$ref})।",
+            "डॉक्टर: {$doctor}",
+        ];
+        if ($followUp !== '') {
+            $lines[] = "अगला फॉलो-अप: {$followUp}";
+        }
+        $lines[] = '';
+        $lines[] = 'कृपया अपनी दवाओं का समय और उपचार के बाद की देखभाल के निर्देश देखने के लिए संलग्न PDF खोलें।';
+        $lines[] = "किसी भी प्रश्न के लिए कॉल करें: {$clinicPhone}।";
+        return implode("\n", $lines);
+    }
+
+    if ($resolvedLang === 'mr') {
+        $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
+        $lines = [
+            "नमस्कार {$patient},",
+            '',
+            "*{$clinicName}* ला भेट दिल्याबद्दल धन्यवाद!",
+            "*{$category}* साठी तुमचे *डिजिटल डेंटल प्रिस्क्रिप्शन (PDF)* सोबत जोडले आहे (रेफरन्स: {$ref}).",
+            "डॉक्टर: {$doctor}",
+        ];
+        if ($followUp !== '') {
+            $lines[] = "पुढील फॉलो-अप: {$followUp}";
+        }
+        $lines[] = '';
+        $lines[] = 'कृपया तुमच्या औषधांचे वेळापत्रक आणि उपचारानंतरची काळजी घेण्याच्या सूचना पाहण्यासाठी जोडलेली PDF उघडा.';
+        $lines[] = "काही शंका असल्यास कॉल करा: {$clinicPhone}.";
+        return implode("\n", $lines);
+    }
 
     $lines = [
         "Hello {$patient},",
@@ -764,11 +990,66 @@ function build_prescription_whatsapp_caption(array $rxData, array $clinic): stri
 /**
  * Formats the automatic post-prescription WhatsApp feedback request sent 2 seconds after the Rx PDF.
  */
-function build_feedback_whatsapp_message(array $rxData, array $clinic): string
+function build_feedback_whatsapp_message(array $rxData, array $clinic, ?string $lang = null): string
 {
+    $resolvedLang = resolve_whatsapp_message_lang($lang, $rxData);
     $patient = trim((string) ($rxData['patient_name'] ?? 'Patient'));
     $category = trim((string) ($rxData['category_name'] ?? 'Dental Treatment'));
     $doctor = trim((string) ($rxData['doctor'] ?? 'Dr.Ketan Chudhari'));
+
+    if ($resolvedLang === 'gu') {
+        $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
+        return implode("\n", [
+            "નમસ્તે {$patient},",
+            '',
+            "આશા છે કે *{$clinicName}* ખાતે *{$doctor}* સાથેની તમારી *{$category}* ની મુલાકાત સરળ અને આરામદાયક રહી હશે!",
+            '',
+            'કૃપા કરીને *1 થી 5* માંથી એક નંબર મોકલીને તમારો અનુભવ રેટ કરવા માટે 5 સેકન્ડ આપો:',
+            '5 - ઉત્તમ (Excellent)',
+            '4 - ખૂબ સારું (Very Good)',
+            '3 - સારું (Good)',
+            '2 - ઠીક (Fair)',
+            '1 - સુધારાની જરૂર છે',
+            '',
+            '(તમે નંબર પછી ટૂંકી ટિપ્પણી પણ લખી શકો છો, દા.ત. "5 ખૂબ સરસ અને પીડા-રહિત સારવાર!")',
+        ]);
+    }
+
+    if ($resolvedLang === 'hi') {
+        $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्ते {$patient},",
+            '',
+            "आशा है कि *{$clinicName}* में *{$doctor}* के साथ आपकी *{$category}* की विज़िट आरामदायक और अच्छी रही होगी!",
+            '',
+            'कृपया *1 से 5* के बीच एक नंबर भेजकर अपना अनुभव रेट करने के लिए 5 सेकंड दें:',
+            '5 - उत्कृष्ट (Excellent)',
+            '4 - बहुत अच्छा (Very Good)',
+            '3 - अच्छा (Good)',
+            '2 - ठीक (Fair)',
+            '1 - सुधार की आवश्यकता है',
+            '',
+            '(आप नंबर के बाद एक संक्षिप्त टिप्पणी भी लिख सकते हैं, जैसे: "5 बहुत ही सौम्य और दर्द-रहित इलाज!")',
+        ]);
+    }
+
+    if ($resolvedLang === 'mr') {
+        $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्कार {$patient},",
+            '',
+            "आम्हाला आशा आहे की *{$clinicName}* येथे *{$doctor}* यांच्यासोबतची तुमची *{$category}* ची भेट आरामदायी आणि उत्तम झाली असेल!",
+            '',
+            'कृपया *1 ते 5* मधील एक क्रमांक पाठवून तुमचा अनुभव रेट करण्यासाठी 5 सेकंद द्या:',
+            '5 - उत्कृष्ट (Excellent)',
+            '4 - खूप छान (Very Good)',
+            '3 - चांगले (Good)',
+            '2 - ठीक (Fair)',
+            '1 - सुधारणेची आवश्यकता आहे',
+            '',
+            '(तुम्ही क्रमांकापुढे छोटी प्रतिक्रिया देखील लिहू शकता, उदा. "5 खूप छान आणि वेदनारहित उपचार!")',
+        ]);
+    }
 
     return implode("\n", [
         "Hello {$patient},",

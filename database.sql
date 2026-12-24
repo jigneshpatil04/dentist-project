@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   `preferred_time` VARCHAR(30) NOT NULL,
   `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
   `gender` VARCHAR(20) NULL,
+  `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en',
   `notes` TEXT NULL,
   `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

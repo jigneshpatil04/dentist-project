@@ -579,6 +579,11 @@ document.addEventListener('DOMContentLoaded', () => {
         : defaultDoctor;
       rxToothNotes.value = (existing && existing.tooth_notes) ? existing.tooth_notes : '';
       rxFollowUpDate.value = (existing && existing.follow_up_date) ? existing.follow_up_date : getTodayIsoDate();
+      const rxLangSelect = document.getElementById('rxLangSelect');
+      if (rxLangSelect) {
+        const rowLang = row.querySelector('.js-appt-lang')?.value || row.dataset.lang || 'en';
+        rxLangSelect.value = ['en', 'gu', 'hi', 'mr'].includes(rowLang) ? rowLang : 'en';
+      }
       rxMarkCompleted.checked = true;
 
       const catId = (existing && existing.category_id && rxCategories[existing.category_id])

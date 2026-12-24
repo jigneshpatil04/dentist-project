@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/includes/session.php';
 start_clinic_session();
+require_once __DIR__ . '/config/i18n.php';
+$siteLang = init_site_language();
+$supportedLanguages = get_supported_languages();
 require_once __DIR__ . '/config/storage.php';
 require_once __DIR__ . '/config/clinic-data.php';
 
@@ -39,6 +42,7 @@ $visitType = trim((string) ($_POST['visit_type'] ?? 'New Patient'));
 $gender = trim((string) ($_POST['gender'] ?? ''));
 $preferredTime = trim((string) ($_POST['preferred_time'] ?? $timeSlots[1]));
 $preferredDate = trim((string) ($_POST['preferred_date'] ?? ''));
+$preferredLang = normalize_appointment_lang((string) ($_POST['preferred_lang'] ?? ($_GET['preferred_lang'] ?? $siteLang)));
 
 $errors = [];
 $confirmedBooking = null;
@@ -89,6 +93,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'preferred_time' => $preferredTime,
             'visit_type' => $visitType,
             'gender' => $gender,
+            'preferred_lang' => $preferredLang,
             'notes' => $notes,
         ]);
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -127,6 +132,8 @@ require_once __DIR__ . '/includes/header.php';
             <?php if (!empty($confirmedBooking['gender'])): ?>
               <div><span><?= h(t('Gender')) ?></span><strong><?= h(t($confirmedBooking['gender'])) ?></strong></div>
             <?php endif; ?>
+            <?php $bookedLangLabel = $supportedLanguages[$confirmedBooking['preferred_lang'] ?? 'en'] ?? 'English'; ?>
+            <div><span><?= h(t('WhatsApp Language')) ?></span><strong><?= h($bookedLangLabel) ?></strong></div>
             <div><span><?= h(t('Status')) ?></span><strong><?= h(t($confirmedBooking['status'])) ?></strong></div>
           </div>
 
@@ -217,6 +224,17 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="preferred_date"><?= h(t('Preferred Date *')) ?></label>
                 <input class="form-control" type="date" id="preferred_date" name="preferred_date" required min="<?= date('Y-m-d') ?>" value="<?= h($preferredDate) ?>" />
+              </div>
+
+              <div class="form-field">
+                <label for="preferred_lang"><?= h(t('Preferred WhatsApp Language')) ?></label>
+                <select class="form-control" id="preferred_lang" name="preferred_lang">
+                  <?php foreach ($supportedLanguages as $langCode => $langLabel): ?>
+                    <option value="<?= h($langCode) ?>" <?= $preferredLang === $langCode ? 'selected' : '' ?>>
+                      <?= h($langLabel) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
               </div>
 
               <div class="form-field full">

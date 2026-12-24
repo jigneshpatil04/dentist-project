@@ -2,7 +2,8 @@
 require_once __DIR__ . '/includes/session.php';
 start_clinic_session();
 require_once __DIR__ . '/config/i18n.php';
-init_site_language();
+$siteLang = init_site_language();
+$supportedLanguages = get_supported_languages();
 require_once __DIR__ . '/config/storage.php';
 require_once __DIR__ . '/config/clinic-data.php';
 require_once __DIR__ . '/config/whatsapp.php';
@@ -157,6 +158,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescri
         $waPhone = format_whatsapp_phone((string) ($appt['phone'] ?? ''), $countryCode);
         $rxId = 'RX-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
 
+        $rxLang = normalize_appointment_lang((string) ($_POST['preferred_lang'] ?? resolve_whatsapp_message_lang(null, $appt)));
         $rxData = [
             'rx_id' => $rxId,
             'reference_code' => $ref,
@@ -168,6 +170,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescri
             'category_id' => $cat['id'],
             'category_name' => $cat['name'],
             'status' => (string) ($appt['status'] ?? 'Completed'),
+            'preferred_lang' => $rxLang,
             'tooth_notes' => $toothNotes,
             'follow_up_date' => $followUpDate,
             'medicines' => $medicines,
@@ -179,10 +182,10 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescri
 
         if ($pdfRes['ok']) {
             if ($sendMode === 'whatsapp') {
-                $caption = build_prescription_whatsapp_caption($rxData, $clinic);
+                $caption = build_prescription_whatsapp_caption($rxData, $clinic, $rxLang);
                 $feedbackOptions = [
                     'delay_ms' => 2000,
-                    'message' => build_feedback_whatsapp_message($rxData, $clinic),
+                    'message' => build_feedback_whatsapp_message($rxData, $clinic, $rxLang),
                     'meta' => [
                         'reference_code' => $ref,
                         'patient_name' => $rxData['patient_name'],
@@ -233,11 +236,13 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'resend_rx_pd
         }
     }
     if ($savedRx !== null && $rxPdfPath !== '' && is_file($rxPdfPath)) {
+        $apptForRx = $ref !== '' ? get_appointment_by_reference($ref) : null;
+        $rxLang = resolve_whatsapp_message_lang(null, $apptForRx !== null ? array_merge($savedRx, $apptForRx) : $savedRx);
         $waPhone = format_whatsapp_phone((string) ($savedRx['phone'] ?? ''), $countryCode);
-        $caption = build_prescription_whatsapp_caption($savedRx, $clinic);
+        $caption = build_prescription_whatsapp_caption($savedRx, $clinic, $rxLang);
         $feedbackOptions = [
             'delay_ms' => 2000,
-            'message' => build_feedback_whatsapp_message($savedRx, $clinic),
+            'message' => build_feedback_whatsapp_message($savedRx, $clinic, $rxLang),
             'meta' => [
                 'reference_code' => $ref,
                 'patient_name' => (string) ($savedRx['patient_name'] ?? 'Patient'),
@@ -394,6 +399,11 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
     $newStatus = trim((string) ($_POST['status'] ?? ''));
     $newDate = trim((string) ($_POST['preferred_date'] ?? ''));
     $newTime = trim((string) ($_POST['preferred_time'] ?? ''));
+    $postedLang = trim((string) ($_POST['preferred_lang'] ?? ''));
+    $defaultRowLang = trim((string) ($_POST['default_row_lang'] ?? ''));
+    $langToPersist = ($postedLang !== '' && $postedLang !== $defaultRowLang)
+        ? normalize_appointment_lang($postedLang)
+        : null;
 
     if (isset($_POST['quick_confirm']) && $_POST['quick_confirm'] === '1') {
         $newStatus = 'Confirmed';
@@ -403,7 +413,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
         $newStatus = 'Confirmed';
     }
 
-    $updated = update_appointment_details($ref, $newStatus, $newDate, $newTime);
+    $updated = update_appointment_details($ref, $newStatus, $newDate, $newTime, $langToPersist);
     if ($updated && $newStatus === 'Completed') {
         $completedAppt = get_appointment_by_reference($ref);
         if ($completedAppt !== null) {
@@ -416,8 +426,11 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
     } elseif ($updated && $newStatus === 'Confirmed') {
         $confirmedAppt = get_appointment_by_reference($ref);
         if ($confirmedAppt !== null) {
+            $msgLang = $postedLang !== ''
+                ? normalize_appointment_lang($postedLang)
+                : resolve_whatsapp_message_lang(null, $confirmedAppt);
             $waPhone = format_whatsapp_phone((string) $confirmedAppt['phone'], $countryCode);
-            $waMessage = build_confirmation_whatsapp_message($confirmedAppt, $clinic);
+            $waMessage = build_confirmation_whatsapp_message($confirmedAppt, $clinic, $msgLang);
             $apiResult = null;
             if (is_whatsapp_api_mode($waMode)) {
                 $apiResult = send_whatsapp_via_api($waPhone, $waMessage, $waSettings);
@@ -441,9 +454,10 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
                 'phone_formatted' => $waPhone,
                 'preferred_date' => $confirmedAppt['preferred_date'],
                 'preferred_time' => $confirmedAppt['preferred_time'],
+                'lang' => $msgLang,
                 'message' => $waMessage,
-                'web_url' => build_appointment_whatsapp_url($confirmedAppt, $clinic, $countryCode, 'web'),
-                'desktop_url' => build_appointment_whatsapp_url($confirmedAppt, $clinic, $countryCode, 'desktop'),
+                'web_url' => build_appointment_whatsapp_url($confirmedAppt, $clinic, $countryCode, 'web', $msgLang),
+                'desktop_url' => build_appointment_whatsapp_url($confirmedAppt, $clinic, $countryCode, 'desktop', $msgLang),
                 'api_result' => $apiResult,
             ];
         }
@@ -1048,7 +1062,7 @@ require_once __DIR__ . '/includes/header.php';
             <strong>Appointment Confirmed (<?= h($lastConfirmedWhatsapp['reference_code']) ?>)</strong> —
             <?= h($lastConfirmedWhatsapp['patient_name']) ?> is confirmed for
             <strong><?= h($lastConfirmedWhatsapp['preferred_date']) ?> at <?= h($lastConfirmedWhatsapp['preferred_time']) ?></strong>
-            (WhatsApp: +<?= h($lastConfirmedWhatsapp['phone_formatted']) ?>).
+            (WhatsApp: +<?= h($lastConfirmedWhatsapp['phone_formatted']) ?> · <?= h($supportedLanguages[$lastConfirmedWhatsapp['lang'] ?? 'en'] ?? 'English') ?>).
 
             <?php if ($apiRes !== null): ?>
               <div style="margin-top:0.35rem; font-weight:600;">
@@ -1148,7 +1162,9 @@ require_once __DIR__ . '/includes/header.php';
                     $formId = 'appt-form-' . $cleanRefId;
                     $deleteFormId = 'appt-delete-' . $cleanRefId;
                     $waPhone = format_whatsapp_phone((string) ($appt['phone'] ?? ''), $countryCode);
-                    $waUrl = build_appointment_whatsapp_url($appt, $clinic, $countryCode, $waMode === 'desktop' ? 'desktop' : 'web');
+                    $apptLang = normalize_appointment_lang((string) ($appt['preferred_lang'] ?? ''));
+                    $rowSelectedLang = $apptLang !== 'en' ? $apptLang : $siteLang;
+                    $waUrl = build_appointment_whatsapp_url($appt, $clinic, $countryCode, $waMode === 'desktop' ? 'desktop' : 'web', $rowSelectedLang);
                     $currentSlot = (string) ($appt['preferred_time'] ?? '');
                     $slotChoices = in_array($currentSlot, $timeSlots, true) || $currentSlot === ''
                         ? $timeSlots
@@ -1166,6 +1182,7 @@ require_once __DIR__ . '/includes/header.php';
                     data-service="<?= h((string) $appt['service']) ?>"
                     data-doctor="<?= h((string) $appt['doctor']) ?>"
                     data-status="<?= h((string) ($appt['status'] ?? 'Pending')) ?>"
+                    data-lang="<?= h($rowSelectedLang) ?>"
                     data-default-cat="<?= h($defaultCatId) ?>"
                     data-clinic-name="<?= h($clinic['name']) ?>"
                     data-clinic-address="<?= h($clinic['address'] . ', ' . $clinic['city_state']) ?>"
@@ -1215,10 +1232,16 @@ require_once __DIR__ . '/includes/header.php';
                         <input type="hidden" name="action" value="update_status" />
                         <input type="hidden" name="return_page" value="<?= h($currentAdminPage) ?>" />
                         <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                        <input type="hidden" name="default_row_lang" value="<?= h($rowSelectedLang) ?>" />
                         <div class="admin-action-row-status">
                           <select name="status" class="form-control js-appt-status">
                             <?php foreach (['Pending', 'Confirmed', 'Completed', 'Cancelled'] as $st): ?>
                               <option value="<?= h($st) ?>" <?= ($appt['status'] ?? '') === $st ? 'selected' : '' ?>><?= h(t($st)) ?></option>
+                            <?php endforeach; ?>
+                          </select>
+                          <select name="preferred_lang" class="form-control js-appt-lang" title="<?= h(t('WhatsApp Language')) ?>" style="width:auto; min-width:86px; padding-left:0.45rem; padding-right:0.45rem;">
+                            <?php foreach ($supportedLanguages as $lCode => $lLabel): ?>
+                              <option value="<?= h($lCode) ?>" <?= $rowSelectedLang === $lCode ? 'selected' : '' ?>><?= h($lLabel) ?></option>
                             <?php endforeach; ?>
                           </select>
                           <button type="submit" class="btn btn-primary btn-sm"><?= h(t('Save')) ?></button>
@@ -1484,6 +1507,15 @@ require_once __DIR__ . '/includes/header.php';
               <div class="form-field">
                 <label for="rxFollowUpDate"><?= h(t('Next Follow-Up Date')) ?></label>
                 <input type="date" id="rxFollowUpDate" name="follow_up_date" class="form-control" value="<?= h(date('Y-m-d')) ?>" />
+              </div>
+
+              <div class="form-field">
+                <label for="rxLangSelect"><?= h(t('WhatsApp Language')) ?></label>
+                <select id="rxLangSelect" name="preferred_lang" class="form-control">
+                  <?php foreach ($supportedLanguages as $lCode => $lLabel): ?>
+                    <option value="<?= h($lCode) ?>" <?= $siteLang === $lCode ? 'selected' : '' ?>><?= h($lLabel) ?></option>
+                  <?php endforeach; ?>
+                </select>
               </div>
             </div>
 

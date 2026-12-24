@@ -57,6 +57,7 @@ function ensure_mysql_schema(PDO $pdo): void
                 preferred_time VARCHAR(30) NOT NULL,
                 visit_type VARCHAR(30) NOT NULL DEFAULT 'New Patient',
                 gender VARCHAR(20) NULL,
+                preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en',
                 notes TEXT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'Pending',
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -114,6 +115,7 @@ function ensure_mysql_schema(PDO $pdo): void
                 settings_json TEXT NOT NULL,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en'",
         ];
     } else {
         $queries = [
@@ -129,6 +131,7 @@ function ensure_mysql_schema(PDO $pdo): void
                 `preferred_time` VARCHAR(30) NOT NULL,
                 `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
                 `gender` VARCHAR(20) NULL,
+                `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en',
                 `notes` TEXT NULL,
                 `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
                 `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -197,6 +200,7 @@ function ensure_mysql_schema(PDO $pdo): void
                 `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "ALTER TABLE `appointments` ADD COLUMN `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en' AFTER `gender`",
         ];
     }
 
@@ -339,6 +343,15 @@ function write_json_records(string $filename, array $records): bool
 }
 
 /**
+ * Normalizes a preferred language code to one of 'en', 'gu', 'hi', or 'mr'.
+ */
+function normalize_appointment_lang(?string $lang): string
+{
+    $code = strtolower(trim((string) $lang));
+    return in_array($code, ['en', 'gu', 'hi', 'mr'], true) ? $code : 'en';
+}
+
+/**
  * Generates a unique booking reference code (e.g., LDS-849201).
  */
 function generate_reference_code(): string
@@ -364,6 +377,7 @@ function save_appointment(array $data): array
         'preferred_time' => trim($data['preferred_time']),
         'visit_type' => trim($data['visit_type'] ?? 'New Patient'),
         'gender' => trim((string) ($data['gender'] ?? '')),
+        'preferred_lang' => normalize_appointment_lang($data['preferred_lang'] ?? null),
         'notes' => trim($data['notes'] ?? ''),
         'status' => 'Pending',
         'created_at' => date('Y-m-d H:i:s'),
@@ -374,8 +388,8 @@ function save_appointment(array $data): array
         try {
             $stmt = $pdo->prepare(
                 'INSERT INTO appointments
-                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, notes, status)
-                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :notes, :status)'
+                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, preferred_lang, notes, status)
+                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :preferred_lang, :notes, :status)'
             );
             $stmt->execute([
                 ':reference_code' => $record['reference_code'],
@@ -388,28 +402,51 @@ function save_appointment(array $data): array
                 ':preferred_time' => $record['preferred_time'],
                 ':visit_type' => $record['visit_type'],
                 ':gender' => $record['gender'],
+                ':preferred_lang' => $record['preferred_lang'],
                 ':notes' => $record['notes'],
                 ':status' => $record['status'],
             ]);
         } catch (Throwable $e) {
-            $stmt = $pdo->prepare(
-                'INSERT INTO appointments
-                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, notes, status)
-                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :notes, :status)'
-            );
-            $stmt->execute([
-                ':reference_code' => $record['reference_code'],
-                ':patient_name' => $record['patient_name'],
-                ':phone' => $record['phone'],
-                ':email' => $record['email'],
-                ':service' => $record['service'],
-                ':doctor' => $record['doctor'],
-                ':preferred_date' => $record['preferred_date'],
-                ':preferred_time' => $record['preferred_time'],
-                ':visit_type' => $record['visit_type'],
-                ':notes' => $record['notes'],
-                ':status' => $record['status'],
-            ]);
+            try {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO appointments
+                     (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, notes, status)
+                     VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :notes, :status)'
+                );
+                $stmt->execute([
+                    ':reference_code' => $record['reference_code'],
+                    ':patient_name' => $record['patient_name'],
+                    ':phone' => $record['phone'],
+                    ':email' => $record['email'],
+                    ':service' => $record['service'],
+                    ':doctor' => $record['doctor'],
+                    ':preferred_date' => $record['preferred_date'],
+                    ':preferred_time' => $record['preferred_time'],
+                    ':visit_type' => $record['visit_type'],
+                    ':gender' => $record['gender'],
+                    ':notes' => $record['notes'],
+                    ':status' => $record['status'],
+                ]);
+            } catch (Throwable $e2) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO appointments
+                     (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, notes, status)
+                     VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :notes, :status)'
+                );
+                $stmt->execute([
+                    ':reference_code' => $record['reference_code'],
+                    ':patient_name' => $record['patient_name'],
+                    ':phone' => $record['phone'],
+                    ':email' => $record['email'],
+                    ':service' => $record['service'],
+                    ':doctor' => $record['doctor'],
+                    ':preferred_date' => $record['preferred_date'],
+                    ':preferred_time' => $record['preferred_time'],
+                    ':visit_type' => $record['visit_type'],
+                    ':notes' => $record['notes'],
+                    ':status' => $record['status'],
+                ]);
+            }
         }
         try {
             $record['id'] = (int) $pdo->lastInsertId();
@@ -461,13 +498,14 @@ function get_appointment_by_reference(string $referenceCode): ?array
 }
 
 /**
- * Updates an appointment's status and optionally its preferred date/time.
+ * Updates an appointment's status and optionally its preferred date/time and language.
  */
 function update_appointment_details(
     string $referenceCode,
     string $status,
     ?string $preferredDate = null,
-    ?string $preferredTime = null
+    ?string $preferredTime = null,
+    ?string $preferredLang = null
 ): bool {
     $allowed = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
     if (!in_array($status, $allowed, true)) {
@@ -479,6 +517,9 @@ function update_appointment_details(
         : null;
     $cleanTime = ($preferredTime !== null && trim($preferredTime) !== '')
         ? trim($preferredTime)
+        : null;
+    $cleanLang = ($preferredLang !== null && trim($preferredLang) !== '')
+        ? normalize_appointment_lang($preferredLang)
         : null;
 
     $pdo = get_db_connection();
@@ -493,9 +534,21 @@ function update_appointment_details(
             $fields[] = 'preferred_time = :preferred_time';
             $params[':preferred_time'] = $cleanTime;
         }
-        $sql = 'UPDATE appointments SET ' . implode(', ', $fields) . ' WHERE reference_code = :ref';
-        $stmt = $pdo->prepare($sql);
-        return $stmt->execute($params);
+        $baseFields = $fields;
+        $baseParams = $params;
+        if ($cleanLang !== null) {
+            $fields[] = 'preferred_lang = :preferred_lang';
+            $params[':preferred_lang'] = $cleanLang;
+        }
+        try {
+            $sql = 'UPDATE appointments SET ' . implode(', ', $fields) . ' WHERE reference_code = :ref';
+            $stmt = $pdo->prepare($sql);
+            return $stmt->execute($params);
+        } catch (Throwable $e) {
+            $sql = 'UPDATE appointments SET ' . implode(', ', $baseFields) . ' WHERE reference_code = :ref';
+            $stmt = $pdo->prepare($sql);
+            return $stmt->execute($baseParams);
+        }
     }
 
     $appointments = read_json_records('appointments.json');
@@ -508,6 +561,9 @@ function update_appointment_details(
             }
             if ($cleanTime !== null) {
                 $item['preferred_time'] = $cleanTime;
+            }
+            if ($cleanLang !== null) {
+                $item['preferred_lang'] = $cleanLang;
             }
             $updated = true;
             break;
