@@ -449,6 +449,9 @@ function get_combined_clinic_reviews(bool $allowAutoRefresh = false): array
     }
 
     foreach ($feedbackRows as $fb) {
+        if ((string) ($fb['source'] ?? 'whatsapp') !== 'google_maps') {
+            continue;
+        }
         $key = strtolower(trim((string) ($fb['patient_name'] ?? ''))) . '|' . strtolower(trim((string) ($fb['comment'] ?? '')));
         if ($key !== '|' && isset($seenKeys[$key])) {
             continue;

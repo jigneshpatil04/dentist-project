@@ -244,17 +244,17 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
   </div>
 </section>
 
-<!-- Google Maps & Patient Feedback Reviews -->
+<!-- Google Maps Clinic Reviews & Location -->
 <section class="section section-dark" id="patient-feedback">
   <div class="container">
     <div class="section-header" style="margin-bottom:1.5rem;">
-      <span class="eyebrow"><?= h(t('Google Maps & Patient Reviews')) ?></span>
+      <span class="eyebrow"><?= h(t('Google Maps Reviews')) ?></span>
       <?php if (!empty($googlePlace['rating']) && !empty($googlePlace['user_ratings_total'])): ?>
         <h2><?= h(number_format((float) $googlePlace['rating'], 1)) ?> / 5 ★ on Google Maps (<?= number_format((int) $googlePlace['user_ratings_total']) ?> reviews)</h2>
-        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> alongside direct patient WhatsApp feedback.</p>
+        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> in Dindoli, Surat.</p>
       <?php elseif ($feedbackCount > 0): ?>
-        <h2><?= h(number_format($avgFeedbackRating, 1)) ?> / 5 stars across <?= $feedbackCount ?> verified patient <?= $feedbackCount === 1 ? 'review' : 'reviews' ?>.</h2>
-        <p>Google Maps reviews and verified WhatsApp patient feedback for <?= h($clinic['name']) ?>.</p>
+        <h2><?= h(number_format($avgFeedbackRating, 1)) ?> / 5 stars across <?= $feedbackCount ?> Google Maps <?= $feedbackCount === 1 ? 'review' : 'reviews' ?>.</h2>
+        <p>Verified Google Maps reviews for <?= h($clinic['name']) ?> in Dindoli, Surat.</p>
       <?php else: ?>
         <h2><?= h(t('Google Maps Reviews & Clinic Location')) ?></h2>
         <p>Verified patient experiences and live Google Maps listing for <?= h($clinic['name']) ?>, Dindoli, Surat.</p>
@@ -329,17 +329,10 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
             </div>
             <div class="testimonial-author">
               <strong><?= h($patientName) ?></strong>
-              <?php if ($isGoogle): ?>
-                <span><?= h($clinic['name']) ?></span>
-                <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
-                  Google Maps Review<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
-                </small>
-              <?php else: ?>
-                <span><?= h($categoryName) ?><?= $doctorName !== '' ? ' · ' . h($doctorName) : '' ?></span>
-                <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
-                  Verified Patient Feedback<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
-                </small>
-              <?php endif; ?>
+              <span><?= h($clinic['name']) ?></span>
+              <small style="display:block; opacity:0.68; font-size:0.78rem; margin-top:0.25rem;">
+                Google Maps Review<?= $createdFormatted !== '' ? ' · ' . h($createdFormatted) : '' ?>
+              </small>
             </div>
           </article>
         <?php endforeach; ?>

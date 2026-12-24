@@ -1115,12 +1115,6 @@ function send_whatsapp_pdf_via_bridge(
         'pdfBase64' => base64_encode($rawPdf),
         'filename' => $filename,
     ];
-    if (!empty($feedbackOptions['message'])) {
-        $body['sendFeedback'] = true;
-        $body['feedbackDelayMs'] = (int) ($feedbackOptions['delay_ms'] ?? 2000);
-        $body['feedbackMessage'] = (string) $feedbackOptions['message'];
-        $body['feedbackMeta'] = $feedbackOptions['meta'] ?? [];
-    }
 
     $payload = json_encode($body);
 
@@ -1261,29 +1255,10 @@ function send_whatsapp_pdf_via_meta_cloud(
         return ['ok' => false, 'provider' => 'Meta Cloud API', 'detail' => (string) ($data['error']['message'] ?? "HTTP {$code}: {$resp}")];
     }
 
-    // 3. Send follow-up feedback rating prompt if requested
-    $feedbackNote = '';
-    if (!empty($feedbackOptions['message'])) {
-        $fbRes = send_whatsapp_via_api($formattedPhone, (string) $feedbackOptions['message'], $settings);
-        if (!empty($fbRes['ok'])) {
-            $meta = (array) ($feedbackOptions['meta'] ?? []);
-            register_pending_feedback_record([
-                'chatId' => $formattedPhone,
-                'phone' => $formattedPhone,
-                'last10' => substr($formattedPhone, -10),
-                'reference_code' => (string) ($meta['reference_code'] ?? ''),
-                'patient_name' => (string) ($meta['patient_name'] ?? 'Patient'),
-                'doctor' => (string) ($meta['doctor'] ?? 'Dr.Ketan Chudhari'),
-                'category_name' => (string) ($meta['category_name'] ?? ''),
-            ]);
-            $feedbackNote = ' Feedback request sent as well.';
-        }
-    }
-
     return [
         'ok' => true,
         'provider' => 'Meta Cloud API',
-        'detail' => "Prescription PDF ({$filename}) sent to +{$formattedPhone} via Meta WhatsApp Cloud API.{$feedbackNote}",
+        'detail' => "Prescription PDF ({$filename}) sent to +{$formattedPhone} via Meta WhatsApp Cloud API.",
     ];
 }
 

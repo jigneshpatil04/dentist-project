@@ -79,22 +79,6 @@ if ($isLoggedIn && isset($_GET['wa_status']) && $_GET['wa_status'] === '1') {
     exit;
 }
 
-if ($isLoggedIn && isset($_GET['wa_feedback']) && $_GET['wa_feedback'] === '1') {
-    session_write_close();
-    header('Content-Type: application/json; charset=UTF-8');
-    $fb = get_patient_feedback();
-    $sum = 0;
-    foreach ($fb as $item) {
-        $sum += (int) ($item['rating'] ?? 5);
-    }
-    echo json_encode([
-        'items' => $fb,
-        'count' => count($fb),
-        'avg' => count($fb) > 0 ? round($sum / count($fb), 1) : 0,
-    ]);
-    exit;
-}
-
 $bridgeStatus = ($isLoggedIn && $waMode === 'local_bridge') ? ensure_local_bridge_running($bridgeUrl) : null;
 $rxCategories = get_dental_prescription_categories();
 
@@ -184,18 +168,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescri
         if ($pdfRes['ok']) {
             if ($sendMode === 'whatsapp') {
                 $caption = build_prescription_whatsapp_caption($rxData, $clinic, $rxLang);
-                $feedbackOptions = [
-                    'delay_ms' => 2000,
-                    'message' => build_feedback_whatsapp_message($rxData, $clinic, $rxLang),
-                    'meta' => [
-                        'reference_code' => $ref,
-                        'patient_name' => $rxData['patient_name'],
-                        'phone' => $waPhone,
-                        'doctor' => $rxData['doctor'],
-                        'category_name' => $rxData['category_name'],
-                    ],
-                ];
-                $waRes = send_whatsapp_prescription_pdf($waPhone, $caption, $pdfRes['path'], $pdfRes['filename'], $waSettings, $feedbackOptions);
+                $waRes = send_whatsapp_prescription_pdf($waPhone, $caption, $pdfRes['path'], $pdfRes['filename'], $waSettings);
             }
 
             save_prescription_record([
@@ -241,24 +214,12 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'resend_rx_pd
         $rxLang = resolve_whatsapp_message_lang(null, $apptForRx !== null ? array_merge($savedRx, $apptForRx) : $savedRx);
         $waPhone = format_whatsapp_phone((string) ($savedRx['phone'] ?? ''), $countryCode);
         $caption = build_prescription_whatsapp_caption($savedRx, $clinic, $rxLang);
-        $feedbackOptions = [
-            'delay_ms' => 2000,
-            'message' => build_feedback_whatsapp_message($savedRx, $clinic, $rxLang),
-            'meta' => [
-                'reference_code' => $ref,
-                'patient_name' => (string) ($savedRx['patient_name'] ?? 'Patient'),
-                'phone' => $waPhone,
-                'doctor' => (string) ($savedRx['doctor'] ?? 'Dr.Ketan Chudhari'),
-                'category_name' => (string) ($savedRx['category_name'] ?? ''),
-            ],
-        ];
         $waRes = send_whatsapp_prescription_pdf(
             $waPhone,
             $caption,
             $rxPdfPath,
             (string) $savedRx['pdf_filename'],
-            $waSettings,
-            $feedbackOptions
+            $waSettings
         );
         if (!empty($waRes['ok'])) {
             $savedRx['whatsapp_sent'] = true;
@@ -416,46 +377,14 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_r
     exit;
 }
 
-if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_google_review_invite') {
-    $invPatient = trim((string) ($_POST['patient_name'] ?? 'Patient')) ?: 'Patient';
-    $invRating = max(1, min(5, (int) ($_POST['rating'] ?? 5)));
-    $invPhone = format_whatsapp_phone((string) ($_POST['phone'] ?? ''), $countryCode);
-    $googleReviewUrl = get_google_maps_write_review_url();
-    if ($invPhone !== '' && $googleReviewUrl !== '') {
-        $inviteText = "Hello {$invPatient},\n\nThank you for your *{$invRating}/5* feedback at *{$clinic['name']}*!\n\nPlease tap this 1-step link to share your review directly on *Google Maps* too:\n{$googleReviewUrl}\n\nThank you for supporting our clinic!";
-        $sendRes = null;
-        if (is_whatsapp_api_mode($waMode)) {
-            $sendRes = send_whatsapp_via_api($invPhone, $inviteText, $waSettings);
-        } else {
-            $localBridge = get_local_bridge_status($bridgeUrl);
-            if (!empty($localBridge['running']) && ($localBridge['status'] ?? '') === 'ready') {
-                $sendRes = send_whatsapp_via_api($invPhone, $inviteText, array_merge($waSettings, ['mode' => 'local_bridge']));
-            }
-        }
-        $_SESSION['last_google_sync_result'] = [
-            'ok' => ($sendRes !== null && !empty($sendRes['ok'])),
-            'message' => ($sendRes !== null && !empty($sendRes['ok']))
-                ? "Google Maps review invitation sent on WhatsApp to {$invPatient} (+{$invPhone})."
-                : ('Could not auto-send on WhatsApp (' . (string) ($sendRes['detail'] ?? 'Connect WhatsApp Scanner or Cloud API first') . ').'),
-        ];
-    } else {
-        $_SESSION['last_google_sync_result'] = [
-            'ok' => false,
-            'message' => 'No valid WhatsApp phone number found for this patient review.',
-        ];
-    }
-    header('Location: ' . $resolveReturnUrl('feedback'));
-    exit;
-}
-
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_feedback') {
     $fbId = trim((string) ($_POST['feedback_id'] ?? ''));
     $deleted = $fbId !== '' ? delete_patient_feedback($fbId) : false;
     $_SESSION['last_delete_result'] = [
         'ok' => $deleted,
         'message' => $deleted
-            ? 'Patient feedback deleted from Staff Portal and homepage.'
-            : 'Could not find that feedback record to delete.',
+            ? 'Google Maps review deleted from Staff Portal and homepage.'
+            : 'Could not find that review record to delete.',
     ];
     header('Location: ' . $resolveReturnUrl('feedback'));
     exit;
@@ -677,7 +606,7 @@ require_once __DIR__ . '/includes/header.php';
               <span class="admin-nav-count"><?= count($rxCategories) ?></span>
             </a>
             <a href="admin.php?page=feedback" class="admin-nav-link <?= $currentAdminPage === 'feedback' ? 'is-active' : '' ?>">
-              <span><?= h(t('Patient Feedback')) ?></span>
+              <span><?= h(t('Google Maps Reviews')) ?></span>
               <span id="feedbackNavCount" class="admin-nav-count"><?= count($feedbackList) ?></span>
             </a>
             <a href="admin.php?page=inquiries" class="admin-nav-link <?= $currentAdminPage === 'inquiries' ? 'is-active' : '' ?>">
@@ -706,11 +635,11 @@ require_once __DIR__ . '/includes/header.php';
 
         <?php
           $sectionMeta = [
-            'dashboard' => ['title' => t('Dashboard'), 'desc' => 'Clinic overview with quick links to appointments, WhatsApp scanner, categories, and feedback.'],
+            'dashboard' => ['title' => t('Dashboard'), 'desc' => 'Clinic overview with quick links to appointments, WhatsApp scanner, categories, and Google Maps reviews.'],
             'appointments' => ['title' => t('Appointment Requests'), 'desc' => 'Confirm bookings, update visit schedules, and send digital medicine PDFs directly on WhatsApp.'],
             'scanner' => ['title' => t('WhatsApp Setup & Connection'), 'desc' => 'Configure Meta WhatsApp Cloud API for live web hosting or link the local QR scanner on XAMPP.'],
             'categories' => ['title' => t('Treatment Categories & Preset Medicines'), 'desc' => 'Pre-configured dental categories, medicines, and care instructions used in Rx PDFs.'],
-            'feedback' => ['title' => t('Patient Feedback & Ratings'), 'desc' => 'Ratings collected automatically on WhatsApp 2 seconds after sending a prescription PDF.'],
+            'feedback' => ['title' => t('Google Maps Reviews'), 'desc' => 'Sync and manage Google Maps reviews for Dr. Ketan\'s Advanced Dental Clinic.'],
             'inquiries' => ['title' => t('Contact Inquiries'), 'desc' => 'Messages submitted by patients from the website contact page.'],
           ];
           $activeMeta = $sectionMeta[$currentAdminPage];
@@ -769,7 +698,7 @@ require_once __DIR__ . '/includes/header.php';
               <span class="eyebrow" style="margin-bottom:0.4rem;">WhatsApp Setup</span>
               <h3><?= h($modeLabels[$waMode] ?? 'WhatsApp Messaging') ?></h3>
               <?php if ($isWaConfigured): ?>
-                <p style="color:var(--success); font-weight:600;">✓ Active &amp; ready — confirmations, Rx PDFs &amp; feedback active.</p>
+                <p style="color:var(--success); font-weight:600;">✓ Active &amp; ready — confirmations &amp; Rx PDFs active.</p>
               <?php else: ?>
                 <p>Configure Meta WhatsApp Cloud API (for live web hosting) or scan the local QR code.</p>
               <?php endif; ?>
@@ -788,11 +717,11 @@ require_once __DIR__ . '/includes/header.php';
 
           <div class="admin-connect-card">
             <div>
-              <span class="eyebrow" style="margin-bottom:0.4rem;">2s Post-Rx Ratings</span>
-              <h3><?= h(t('Patient Feedback')) ?> (<?= count($feedbackList) ?>)</h3>
-              <p><?= !empty($feedbackList) ? 'Average score: ★ ' . h((string) $avgFeedbackRating) . ' / 5 from patient WhatsApp replies.' : 'Waiting for patient WhatsApp ratings.' ?></p>
+              <span class="eyebrow" style="margin-bottom:0.4rem;">Google Maps</span>
+              <h3><?= h(t('Google Maps Reviews')) ?> (<?= count($feedbackList) ?>)</h3>
+              <p><?= !empty($feedbackList) ? 'Average rating: ★ ' . h((string) $avgFeedbackRating) . ' / 5 from Google Maps reviews.' : 'Sync or add Google Maps reviews to show on the homepage.' ?></p>
             </div>
-            <a href="admin.php?page=feedback" class="btn btn-outline btn-sm">Open Feedback →</a>
+            <a href="admin.php?page=feedback" class="btn btn-outline btn-sm">Manage Reviews →</a>
           </div>
 
           <div class="admin-connect-card">
@@ -960,10 +889,10 @@ require_once __DIR__ . '/includes/header.php';
             </details>
 
             <details id="waSectionMeta" <?= $waMode === 'meta_cloud' ? 'open' : '' ?> style="padding:1rem 1.15rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
-              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Option 2B: Meta WhatsApp Cloud API Credentials (Official Free Tier + Feedback Webhook)</summary>
+              <summary style="cursor:pointer; font-size:0.9rem; font-weight:600; color:var(--primary);">Option 2B: Meta WhatsApp Cloud API Credentials (Official Free Tier)</summary>
               <div style="display:grid; gap:0.85rem; margin-top:0.85rem;">
                 <p style="margin:0; font-size:0.84rem; color:var(--muted);">
-                  Get your Phone Number ID and Permanent Access Token from <strong>Meta for Developers → WhatsApp → API Setup</strong>. Sends confirmations, Rx PDFs, and receives feedback automatically on any host.
+                  Get your Phone Number ID and Permanent Access Token from <strong>Meta for Developers → WhatsApp → API Setup</strong>. Sends confirmations and Rx PDFs automatically on any host.
                 </p>
                 <div class="form-grid">
                   <div class="form-field">
@@ -971,7 +900,7 @@ require_once __DIR__ . '/includes/header.php';
                     <input type="text" id="metaPhoneId" name="meta_phone_number_id" class="form-control" value="<?= h((string) ($waSettings['meta_phone_number_id'] ?? '')) ?>" placeholder="e.g. 412345678901234" autocomplete="off" data-lpignore="true" />
                   </div>
                   <div class="form-field">
-                    <label for="metaVerifyToken">Webhook Verify Token (for Feedback Replies)</label>
+                    <label for="metaVerifyToken">Webhook Verify Token</label>
                     <input type="text" id="metaVerifyToken" name="meta_verify_token" class="form-control" value="<?= h((string) ($waSettings['meta_verify_token'] ?? 'lumina_wa_verify_2026')) ?>" autocomplete="off" />
                   </div>
                   <div class="form-field full">
@@ -1547,7 +1476,7 @@ require_once __DIR__ . '/includes/header.php';
       <div id="feedbackPanel" class="admin-panel-card">
         <div class="admin-panel-toolbar">
           <div class="admin-panel-title">
-            <h2><?= h(t('Patient Feedback & Ratings')) ?></h2>
+            <h2><?= h(t('Google Maps Reviews')) ?></h2>
             <span id="feedbackPanelCount" class="tag"><?= count($feedbackList) ?></span>
             <span id="feedbackAvgTag" class="tag" style="background:var(--gold-soft); color:var(--warning); <?= empty($feedbackList) ? 'display:none;' : '' ?>">★ <?= h((string) $avgFeedbackRating) ?> / 5</span>
           </div>
@@ -1555,35 +1484,30 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <div id="feedbackPanelBody">
         <?php if (empty($feedbackList)): ?>
-          <div style="text-align:center; padding:2.25rem; color:var(--muted);"><?= h(t('No patient feedback received yet.')) ?></div>
+          <div style="text-align:center; padding:2.25rem; color:var(--muted);">No Google Maps reviews synced or added yet.</div>
         <?php else: ?>
           <div class="admin-inquiries-grid">
             <?php foreach ($feedbackList as $fb): ?>
               <?php
                 $r = max(1, min(5, (int) ($fb['rating'] ?? 5)));
-                $fbSource = (string) ($fb['source'] ?? 'whatsapp');
-                $isGoogleFb = ($fbSource === 'google_maps');
                 $isApiCachedGoogle = str_starts_with((string) ($fb['id'] ?? ''), 'gm_');
               ?>
               <article class="admin-inquiry-card">
                 <div class="admin-inquiry-top">
                   <div>
                     <strong><?= h((string) ($fb['patient_name'] ?? 'Patient')) ?></strong><br />
-                    <small style="color:var(--muted);">
-                      <?= !empty($fb['reference_code']) ? h((string) $fb['reference_code']) . ' · ' : '' ?>
-                      <?= !empty($fb['category_name']) ? h((string) $fb['category_name']) : ($isGoogleFb ? 'Google Maps Review' : '') ?>
-                    </small>
+                    <small style="color:var(--muted);">Google Maps Review</small>
                   </div>
                   <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
-                    <span class="tag" style="background:<?= $isGoogleFb ? '#e8f0fe' : 'var(--gold-soft)' ?>; color:<?= $isGoogleFb ? '#1967d2' : 'var(--warning)' ?>;">
-                      <?= $isGoogleFb ? 'G ' : '' ?><?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?> (<?= $r ?>/5)
+                    <span class="tag" style="background:#e8f0fe; color:#1967d2;">
+                      G <?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?> (<?= $r ?>/5)
                     </span>
                     <?php if (!$isApiCachedGoogle): ?>
-                      <form method="POST" action="admin.php" style="display:inline;" onsubmit="return confirm('Delete this rating/review from <?= h(addslashes((string) ($fb['patient_name'] ?? 'Patient'))) ?>? It will also be removed from the homepage.');">
+                      <form method="POST" action="admin.php" style="display:inline;" onsubmit="return confirm('Delete this Google Maps review from <?= h(addslashes((string) ($fb['patient_name'] ?? 'Patient'))) ?>? It will also be removed from the homepage.');">
                         <input type="hidden" name="action" value="delete_feedback" />
                         <input type="hidden" name="return_page" value="feedback" />
                         <input type="hidden" name="feedback_id" value="<?= h((string) ($fb['id'] ?? '')) ?>" />
-                        <button type="submit" class="btn btn-sm" style="background:var(--danger-soft); color:var(--danger); border:1px solid #ecc2c2; padding:0.25rem 0.65rem; font-size:0.76rem; border-radius:999px;" title="Delete rating and review">
+                        <button type="submit" class="btn btn-sm" style="background:var(--danger-soft); color:var(--danger); border:1px solid #ecc2c2; padding:0.25rem 0.65rem; font-size:0.76rem; border-radius:999px;" title="Delete Google Maps review">
                           Delete
                         </button>
                       </form>
@@ -1595,26 +1519,8 @@ require_once __DIR__ . '/includes/header.php';
                 <?php endif; ?>
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-top:0.75rem;">
                   <small style="color:var(--muted);">
-                    <?= $isGoogleFb ? 'Via Google Maps' : 'Via WhatsApp' ?> ·
-                    <?= h((string) ($fb['relative_time'] ?? $fb['created_at'] ?? '')) ?>
+                    Via Google Maps · <?= h((string) ($fb['relative_time'] ?? $fb['created_at'] ?? '')) ?>
                   </small>
-                  <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
-                    <?php if (!$isGoogleFb && !empty($fb['phone'])): ?>
-                      <form method="POST" action="admin.php" style="display:inline;">
-                        <input type="hidden" name="action" value="send_google_review_invite" />
-                        <input type="hidden" name="return_page" value="feedback" />
-                        <input type="hidden" name="patient_name" value="<?= h((string) ($fb['patient_name'] ?? 'Patient')) ?>" />
-                        <input type="hidden" name="rating" value="<?= $r ?>" />
-                        <input type="hidden" name="phone" value="<?= h((string) ($fb['phone'] ?? '')) ?>" />
-                        <button type="submit" class="btn btn-outline btn-sm" title="Send 1-tap Google Maps review link on WhatsApp">
-                          Send Google Maps Link
-                        </button>
-                      </form>
-                    <?php endif; ?>
-                    <?php if (!empty($fb['reference_code']) && !str_starts_with((string) $fb['reference_code'], 'GMAPS-')): ?>
-                      <a href="admin.php?page=appointments&q=<?= h(rawurlencode((string) $fb['reference_code'])) ?>" class="btn btn-outline btn-sm">Open Appointment →</a>
-                    <?php endif; ?>
-                  </div>
                 </div>
               </article>
             <?php endforeach; ?>

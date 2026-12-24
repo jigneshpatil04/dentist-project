@@ -11,35 +11,6 @@ const HTTP_CACHE_DIR = path.join(__dirname, '.http_cache');
 const ACTIVE_SESSION_FILE = path.join(__dirname, 'active-session.txt');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const LOG_FILE = path.join(__dirname, 'service.log');
-const FEEDBACK_FILE = path.join(DATA_DIR, 'feedback.json');
-const PENDING_FEEDBACK_FILE = path.join(DATA_DIR, 'feedback-pending.json');
-const GOOGLE_SETTINGS_FILE = path.join(DATA_DIR, 'google-reviews-settings.json');
-const GOOGLE_CACHE_FILE = path.join(DATA_DIR, 'google-reviews-cache.json');
-
-function getGoogleMapsWriteReviewUrl() {
-  try {
-    let placeId = '';
-    let mapsUrl = '';
-    if (fs.existsSync(GOOGLE_CACHE_FILE)) {
-      const cache = JSON.parse(fs.readFileSync(GOOGLE_CACHE_FILE, 'utf8'));
-      placeId = String(cache.place_id || '').trim();
-      mapsUrl = String(cache.maps_url || '').trim();
-    }
-    if ((!placeId || !mapsUrl) && fs.existsSync(GOOGLE_SETTINGS_FILE)) {
-      const cfg = JSON.parse(fs.readFileSync(GOOGLE_SETTINGS_FILE, 'utf8'));
-      if (!placeId) placeId = String(cfg.place_id || '').trim();
-      if (!mapsUrl) mapsUrl = String(cfg.maps_url || '').trim();
-    }
-    if (placeId) {
-      return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
-    }
-    if (mapsUrl) {
-      return mapsUrl;
-    }
-  } catch (_) {}
-  const fallbackQuery = "Dr. Ketan's Advanced Dental Clinic, Shop no 13, 3rd floor, Aatman, Madhuram-2, Dindoli, Surat, Gujarat 394210";
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
-}
 
 function appendServiceLog(level, args) {
   try {
@@ -81,47 +52,10 @@ function writeJsonArraySafe(filePath, arr) {
   }
 }
 
-function registerPendingFeedback(entry) {
-  const list = readJsonArraySafe(PENDING_FEEDBACK_FILE).filter(
-    (item) => item.last10 !== entry.last10 && item.chatId !== entry.chatId
-  );
-  list.unshift({ ...entry, sentAt: Date.now() });
-  writeJsonArraySafe(PENDING_FEEDBACK_FILE, list.slice(0, 100));
-}
-
 function formatNowYmdHis() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-function parseFeedbackReply(text) {
-  const clean = String(text || '').trim();
-  if (!clean || clean.length > 250) return null;
-
-  const digitMatch = clean.match(/^\s*([1-5])(?:\s*\/\s*5|\s*(?:stars?|[*]))?(?:\s*[-:.,]?\s*(.*))?$/is);
-  if (digitMatch) {
-    return {
-      rating: Number(digitMatch[1]),
-      comment: (digitMatch[2] || '').trim(),
-    };
-  }
-
-  const labelMatch = clean.match(/^\s*(?:rating|rate|star)\s*[:=-]?\s*([1-5])(?:\s*[-:.,]?\s*(.*))?$/is);
-  if (labelMatch) {
-    return {
-      rating: Number(labelMatch[1]),
-      comment: (labelMatch[2] || '').trim(),
-    };
-  }
-
-  const stars = (clean.match(/[⭐★]/g) || []).length;
-  if (stars >= 1 && stars <= 5) {
-    const comment = clean.replace(/[⭐★]/g, '').trim();
-    return { rating: stars, comment };
-  }
-
-  return null;
 }
 
 function findBrowserExecutable() {
@@ -437,83 +371,6 @@ function createAndStartClient() {
     notifyReadyWaiters(false, state.lastError);
   });
 
-  c.on('message_create', async (msg) => {
-    if (client !== c) return;
-    try {
-      const peerChatId = msg && msg.fromMe ? msg.to : (msg ? msg.from : '');
-      if (!msg || !peerChatId || peerChatId.endsWith('@g.us') || peerChatId === 'status@broadcast') {
-        return;
-      }
-
-      const msgId = msg.id && msg.id._serialized ? msg.id._serialized : '';
-      if (msgId && processedFeedbackMsgIds.has(msgId)) {
-        return;
-      }
-
-      const parsed = parseFeedbackReply(msg.body);
-      if (!parsed) return;
-
-      const pending = readJsonArraySafe(PENDING_FEEDBACK_FILE);
-      if (pending.length === 0) return;
-
-      let peerDigits = String(peerChatId).replace(/\D+/g, '');
-      try {
-        const chat = await msg.getChat();
-        if (chat && chat.id && chat.id.user) {
-          peerDigits = String(chat.id.user).replace(/\D+/g, '');
-        }
-      } catch (_) {}
-      if (!msg.fromMe) {
-        try {
-          const contact = await msg.getContact();
-          if (contact && contact.number) {
-            peerDigits = String(contact.number).replace(/\D+/g, '');
-          }
-        } catch (_) {}
-      }
-      const peerLast10 = peerDigits.slice(-10);
-
-      const matchIdx = pending.findIndex(
-        (item) =>
-          item.chatId === peerChatId ||
-          item.chatId === msg.from ||
-          item.chatId === msg.to ||
-          (peerLast10.length >= 8 && item.last10 === peerLast10)
-      );
-      if (matchIdx === -1) return;
-
-      if (msgId) {
-        processedFeedbackMsgIds.add(msgId);
-      }
-
-      const target = pending[matchIdx];
-      const feedbackList = readJsonArraySafe(FEEDBACK_FILE);
-      feedbackList.unshift({
-        id: String(Date.now()),
-        reference_code: target.reference_code || '',
-        patient_name: target.patient_name || 'Patient',
-        phone: target.phone || peerDigits,
-        doctor: target.doctor || 'Dr.Ketan Chudhari',
-        category_name: target.category_name || '',
-        rating: parsed.rating,
-        comment: parsed.comment,
-        source: 'whatsapp',
-        created_at: formatNowYmdHis(),
-      });
-      writeJsonArraySafe(FEEDBACK_FILE, feedbackList);
-
-      pending.splice(matchIdx, 1);
-      writeJsonArraySafe(PENDING_FEEDBACK_FILE, pending);
-
-      const googleReviewUrl = getGoogleMapsWriteReviewUrl();
-      const thanksMsg = `Thank you, ${target.patient_name || 'Patient'}! We received your *${parsed.rating}/5* rating at *Dr. Ketan's Advanced Dental Clinic*.\n\nPlease tap below to post your rating directly on *Google Maps* as well (takes 10 seconds):\n${googleReviewUrl}\n\nWishing you a healthy smile!`;
-      await c.sendMessage(peerChatId, thanksMsg, { sendSeen: false });
-      console.log(`[WhatsApp] Saved ${parsed.rating}/5 feedback from ${target.patient_name || peerDigits}`);
-    } catch (err) {
-      console.warn('[WhatsApp] Feedback reply handler error:', err.message);
-    }
-  });
-
   c.initialize().catch((err) => {
     if (client !== c) return;
     clearInitWatchdog();
@@ -755,43 +612,10 @@ const server = http.createServer(async (req, res) => {
           });
           console.log(`[WhatsApp] Sent PDF "${filename}" to +${rawPhone} (id: ${sent.id._serialized})`);
 
-          let feedbackScheduled = false;
-          if (body.sendFeedback && body.feedbackMessage) {
-            const delayMs = Math.max(500, Math.min(30000, Number(body.feedbackDelayMs) || 2000));
-            const feedbackText = String(body.feedbackMessage);
-            const meta = (body.feedbackMeta && typeof body.feedbackMeta === 'object') ? body.feedbackMeta : {};
-            const targetSerialized = numberId._serialized;
-            const sentRemote = (sent && sent.id && sent.id.remote) ? sent.id.remote : targetSerialized;
-            feedbackScheduled = true;
-
-            setTimeout(async () => {
-              try {
-                if (!client || state.status !== 'ready') return;
-                const fbSent = await client.sendMessage(targetSerialized, feedbackText, { sendSeen: false });
-                const fbRemote = (fbSent && fbSent.id && fbSent.id.remote) ? fbSent.id.remote : sentRemote;
-                registerPendingFeedback({
-                  chatId: fbRemote,
-                  phone: rawPhone,
-                  last10: rawPhone.slice(-10),
-                  reference_code: String(meta.reference_code || ''),
-                  patient_name: String(meta.patient_name || 'Patient'),
-                  doctor: String(meta.doctor || 'Dr.Ketan Chudhari'),
-                  category_name: String(meta.category_name || ''),
-                });
-                console.log(`[WhatsApp] Sent feedback request (${delayMs}ms after Rx PDF) to +${rawPhone}`);
-              } catch (fbErr) {
-                console.error(`[WhatsApp] Failed to send delayed feedback to +${rawPhone}:`, fbErr.message);
-              }
-            }, delayMs);
-          }
-
           return {
             ok: true,
             id: sent.id._serialized,
-            feedbackScheduled,
-            detail: feedbackScheduled
-              ? `Prescription PDF (${filename}) sent to +${rawPhone} on WhatsApp, and feedback request will follow in 2 seconds.`
-              : `Prescription PDF (${filename}) sent automatically to +${rawPhone} on WhatsApp.`,
+            detail: `Prescription PDF (${filename}) sent automatically to +${rawPhone} on WhatsApp.`,
           };
         }
 
