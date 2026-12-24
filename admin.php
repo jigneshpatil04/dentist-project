@@ -416,6 +416,38 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_r
     exit;
 }
 
+if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_google_review_invite') {
+    $invPatient = trim((string) ($_POST['patient_name'] ?? 'Patient')) ?: 'Patient';
+    $invRating = max(1, min(5, (int) ($_POST['rating'] ?? 5)));
+    $invPhone = format_whatsapp_phone((string) ($_POST['phone'] ?? ''), $countryCode);
+    $googleReviewUrl = get_google_maps_write_review_url();
+    if ($invPhone !== '' && $googleReviewUrl !== '') {
+        $inviteText = "Hello {$invPatient},\n\nThank you for your *{$invRating}/5* feedback at *{$clinic['name']}*!\n\nPlease tap this 1-step link to share your review directly on *Google Maps* too:\n{$googleReviewUrl}\n\nThank you for supporting our clinic!";
+        $sendRes = null;
+        if (is_whatsapp_api_mode($waMode)) {
+            $sendRes = send_whatsapp_via_api($invPhone, $inviteText, $waSettings);
+        } else {
+            $localBridge = get_local_bridge_status($bridgeUrl);
+            if (!empty($localBridge['running']) && ($localBridge['status'] ?? '') === 'ready') {
+                $sendRes = send_whatsapp_via_api($invPhone, $inviteText, array_merge($waSettings, ['mode' => 'local_bridge']));
+            }
+        }
+        $_SESSION['last_google_sync_result'] = [
+            'ok' => ($sendRes !== null && !empty($sendRes['ok'])),
+            'message' => ($sendRes !== null && !empty($sendRes['ok']))
+                ? "Google Maps review invitation sent on WhatsApp to {$invPatient} (+{$invPhone})."
+                : ('Could not auto-send on WhatsApp (' . (string) ($sendRes['detail'] ?? 'Connect WhatsApp Scanner or Cloud API first') . ').'),
+        ];
+    } else {
+        $_SESSION['last_google_sync_result'] = [
+            'ok' => false,
+            'message' => 'No valid WhatsApp phone number found for this patient review.',
+        ];
+    }
+    header('Location: ' . $resolveReturnUrl('feedback'));
+    exit;
+}
+
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_feedback') {
     $fbId = trim((string) ($_POST['feedback_id'] ?? ''));
     $deleted = $fbId !== '' ? delete_patient_feedback($fbId) : false;
@@ -1561,14 +1593,28 @@ require_once __DIR__ . '/includes/header.php';
                 <?php if (!empty($fb['comment'])): ?>
                   <p><?= h((string) $fb['comment']) ?></p>
                 <?php endif; ?>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.75rem;">
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-top:0.75rem;">
                   <small style="color:var(--muted);">
                     <?= $isGoogleFb ? 'Via Google Maps' : 'Via WhatsApp' ?> ·
                     <?= h((string) ($fb['relative_time'] ?? $fb['created_at'] ?? '')) ?>
                   </small>
-                  <?php if (!empty($fb['reference_code']) && !str_starts_with((string) $fb['reference_code'], 'GMAPS-')): ?>
-                    <a href="admin.php?page=appointments&q=<?= h(rawurlencode((string) $fb['reference_code'])) ?>" class="btn btn-outline btn-sm">Open Appointment →</a>
-                  <?php endif; ?>
+                  <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+                    <?php if (!$isGoogleFb && !empty($fb['phone'])): ?>
+                      <form method="POST" action="admin.php" style="display:inline;">
+                        <input type="hidden" name="action" value="send_google_review_invite" />
+                        <input type="hidden" name="return_page" value="feedback" />
+                        <input type="hidden" name="patient_name" value="<?= h((string) ($fb['patient_name'] ?? 'Patient')) ?>" />
+                        <input type="hidden" name="rating" value="<?= $r ?>" />
+                        <input type="hidden" name="phone" value="<?= h((string) ($fb['phone'] ?? '')) ?>" />
+                        <button type="submit" class="btn btn-outline btn-sm" title="Send 1-tap Google Maps review link on WhatsApp">
+                          Send Google Maps Link
+                        </button>
+                      </form>
+                    <?php endif; ?>
+                    <?php if (!empty($fb['reference_code']) && !str_starts_with((string) $fb['reference_code'], 'GMAPS-')): ?>
+                      <a href="admin.php?page=appointments&q=<?= h(rawurlencode((string) $fb['reference_code'])) ?>" class="btn btn-outline btn-sm">Open Appointment →</a>
+                    <?php endif; ?>
+                  </div>
                 </div>
               </article>
             <?php endforeach; ?>

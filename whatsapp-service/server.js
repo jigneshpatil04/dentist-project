@@ -13,6 +13,33 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const LOG_FILE = path.join(__dirname, 'service.log');
 const FEEDBACK_FILE = path.join(DATA_DIR, 'feedback.json');
 const PENDING_FEEDBACK_FILE = path.join(DATA_DIR, 'feedback-pending.json');
+const GOOGLE_SETTINGS_FILE = path.join(DATA_DIR, 'google-reviews-settings.json');
+const GOOGLE_CACHE_FILE = path.join(DATA_DIR, 'google-reviews-cache.json');
+
+function getGoogleMapsWriteReviewUrl() {
+  try {
+    let placeId = '';
+    let mapsUrl = '';
+    if (fs.existsSync(GOOGLE_CACHE_FILE)) {
+      const cache = JSON.parse(fs.readFileSync(GOOGLE_CACHE_FILE, 'utf8'));
+      placeId = String(cache.place_id || '').trim();
+      mapsUrl = String(cache.maps_url || '').trim();
+    }
+    if ((!placeId || !mapsUrl) && fs.existsSync(GOOGLE_SETTINGS_FILE)) {
+      const cfg = JSON.parse(fs.readFileSync(GOOGLE_SETTINGS_FILE, 'utf8'));
+      if (!placeId) placeId = String(cfg.place_id || '').trim();
+      if (!mapsUrl) mapsUrl = String(cfg.maps_url || '').trim();
+    }
+    if (placeId) {
+      return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+    }
+    if (mapsUrl) {
+      return mapsUrl;
+    }
+  } catch (_) {}
+  const fallbackQuery = "Dr. Ketan's Advanced Dental Clinic, Shop no 13, 3rd floor, Aatman, Madhuram-2, Dindoli, Surat, Gujarat 394210";
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
+}
 
 function appendServiceLog(level, args) {
   try {
@@ -478,7 +505,8 @@ function createAndStartClient() {
       pending.splice(matchIdx, 1);
       writeJsonArraySafe(PENDING_FEEDBACK_FILE, pending);
 
-      const thanksMsg = `Thank you, ${target.patient_name || 'Patient'}! We received your *${parsed.rating}/5* rating at *Dr. Ketan's Advanced Dental Clinic*. Wishing you a healthy smile!`;
+      const googleReviewUrl = getGoogleMapsWriteReviewUrl();
+      const thanksMsg = `Thank you, ${target.patient_name || 'Patient'}! We received your *${parsed.rating}/5* rating at *Dr. Ketan's Advanced Dental Clinic*.\n\nPlease tap below to post your rating directly on *Google Maps* as well (takes 10 seconds):\n${googleReviewUrl}\n\nWishing you a healthy smile!`;
       await c.sendMessage(peerChatId, thanksMsg, { sendSeen: false });
       console.log(`[WhatsApp] Saved ${parsed.rating}/5 feedback from ${target.patient_name || peerDigits}`);
     } catch (err) {

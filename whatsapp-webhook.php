@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config/storage.php';
 require_once __DIR__ . '/config/whatsapp.php';
+require_once __DIR__ . '/config/google-reviews.php';
 
 $settings = get_whatsapp_settings();
 
@@ -126,7 +127,12 @@ foreach ((array) ($payload['entry'] ?? []) as $entry) {
 
             if (($settings['mode'] ?? '') === 'meta_cloud') {
                 $patientName = (string) ($target['patient_name'] ?? 'Patient');
-                $thanks = "Thank you, {$patientName}! We received your *{$parsed['rating']}/5* rating at *Dr. Ketan's Advanced Dental Clinic*. Wishing you a healthy smile!";
+                $googleReviewUrl = get_google_maps_write_review_url();
+                $thanks = "Thank you, {$patientName}! We received your *{$parsed['rating']}/5* rating at *Dr. Ketan's Advanced Dental Clinic*.";
+                if ($googleReviewUrl !== '') {
+                    $thanks .= "\n\nPlease tap below to post your rating directly on *Google Maps* as well (takes 10 seconds):\n{$googleReviewUrl}";
+                }
+                $thanks .= "\n\nWishing you a healthy smile!";
                 send_whatsapp_via_api($fromDigits, $thanks, $settings);
             }
         }
