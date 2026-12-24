@@ -332,6 +332,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'test_wa_mess
 
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_and_sync_google_reviews') {
     $savedSettings = save_google_reviews_settings([
+        'serpapi_key' => (string) ($_POST['google_serpapi_key'] ?? ''),
         'api_key' => (string) ($_POST['google_api_key'] ?? ''),
         'place_id' => (string) ($_POST['google_place_id'] ?? ''),
         'search_query' => (string) ($_POST['google_search_query'] ?? ''),
@@ -380,7 +381,10 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'add_google_r
 
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_feedback') {
     $fbId = trim((string) ($_POST['feedback_id'] ?? ''));
-    $deleted = $fbId !== '' ? delete_patient_feedback($fbId) : false;
+    $deleted = false;
+    if ($fbId !== '') {
+        $deleted = delete_google_cached_review($fbId) || delete_patient_feedback($fbId);
+    }
     $_SESSION['last_delete_result'] = [
         'ok' => $deleted,
         'message' => $deleted
@@ -1417,7 +1421,12 @@ require_once __DIR__ . '/includes/header.php';
           <input type="hidden" name="return_page" value="feedback" />
 
           <div class="form-field">
-            <label for="google_api_key">Google Places API Key (Auto-Fetch Live Google Maps Reviews)</label>
+            <label for="google_serpapi_key">SerpApi Key (Recommended — Auto-Fetches ALL Google Maps Reviews)</label>
+            <input type="password" id="google_serpapi_key" name="google_serpapi_key" class="form-control" value="<?= h((string) ($googleSettings['serpapi_key'] ?? '')) ?>" placeholder="Paste free SerpApi key (fetches all + new reviews)..." autocomplete="off" />
+          </div>
+
+          <div class="form-field">
+            <label for="google_api_key">Google Places API Key (Optional Alternative)</label>
             <input type="password" id="google_api_key" name="google_api_key" class="form-control" value="<?= h((string) ($googleSettings['api_key'] ?? '')) ?>" placeholder="Paste Google Cloud Places API key..." autocomplete="off" />
           </div>
 
@@ -1438,9 +1447,9 @@ require_once __DIR__ . '/includes/header.php';
 
           <div class="form-field full" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
             <small style="color:var(--muted);">
-              <?= !empty($googlePlace['synced_at']) ? 'Last synced from Google: ' . h((string) $googlePlace['synced_at']) : 'Enter a Google Places API Key to pull live reviews directly from Google Maps, or add reviews manually below.' ?>
+              <?= !empty($googlePlace['synced_at']) ? 'Auto-sync active (every 15 min) · Last synced: ' . h((string) $googlePlace['synced_at']) : 'Add a free SerpApi key (or Google Places key) to auto-sync new & all Google Maps reviews every 15 min, or add reviews below.' ?>
             </small>
-            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Sync Google Maps Reviews</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Sync All Google Reviews</button>
           </div>
         </form>
 
@@ -1507,7 +1516,7 @@ require_once __DIR__ . '/includes/header.php';
                     <span class="tag" style="background:#e8f0fe; color:#1967d2;">
                       G <?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?> (<?= $r ?>/5)
                     </span>
-                    <?php if (!$isApiCachedGoogle): ?>
+                    <?php if (true): ?>
                       <form method="POST" action="admin.php" style="display:inline;" onsubmit="return confirm('Delete this Google Maps review from <?= h(addslashes((string) ($fb['patient_name'] ?? 'Patient'))) ?>? It will also be removed from the homepage.');">
                         <input type="hidden" name="action" value="delete_feedback" />
                         <input type="hidden" name="return_page" value="feedback" />

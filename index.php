@@ -247,7 +247,7 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
 <section class="gmaps-widget-section" id="patient-feedback">
   <div class="container">
     <?php
-      $summaryCount = !empty($googlePlace['user_ratings_total']) ? (int) $googlePlace['user_ratings_total'] : $feedbackCount;
+      $summaryCount = max($feedbackCount, (int) ($googlePlace['user_ratings_total'] ?? 0));
       $summaryRating = !empty($googlePlace['rating']) ? (float) $googlePlace['rating'] : ($feedbackCount > 0 ? $avgFeedbackRating : 5.0);
       $summaryStarsCount = max(1, min(5, (int) round($summaryRating)));
       $avatarColors = ['#00897b', '#7e57c2', '#ef6c00', '#1e88e5', '#2e7d32', '#ad1457'];

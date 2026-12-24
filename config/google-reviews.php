@@ -12,7 +12,7 @@ require_once __DIR__ . '/clinic-data.php';
 
 define('GOOGLE_REVIEWS_SETTINGS_FILE', DATA_DIR . DIRECTORY_SEPARATOR . 'google-reviews-settings.json');
 define('GOOGLE_REVIEWS_CACHE_FILE', DATA_DIR . DIRECTORY_SEPARATOR . 'google-reviews-cache.json');
-define('GOOGLE_REVIEWS_CACHE_TTL_SECONDS', 21600); // 6 hours
+define('GOOGLE_REVIEWS_CACHE_TTL_SECONDS', 900); // Auto-check every 15 minutes for new Google Maps reviews
 
 function get_default_google_reviews_settings(): array
 {
@@ -21,8 +21,10 @@ function get_default_google_reviews_settings(): array
     $defaultMapsUrl = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($defaultQuery);
 
     return [
+        'serpapi_key' => trim((string) (getenv('SERPAPI_KEY') ?: '')),
         'api_key' => trim((string) (getenv('GOOGLE_PLACES_API_KEY') ?: '')),
         'place_id' => trim((string) (getenv('GOOGLE_PLACE_ID') ?: '')),
+        'data_id' => trim((string) (getenv('GOOGLE_DATA_ID') ?: '')),
         'search_query' => trim((string) (getenv('GOOGLE_MAPS_QUERY') ?: "Dr. Ketan's Advanced Dental Clinic, Dindoli, Surat, Gujarat")),
         'maps_url' => trim((string) (getenv('GOOGLE_MAPS_URL') ?: $defaultMapsUrl)),
     ];
@@ -107,8 +109,10 @@ function save_google_reviews_settings(array $input): bool
     $defaults = get_default_google_reviews_settings();
 
     $clean = [
+        'serpapi_key' => trim((string) ($input['serpapi_key'] ?? $current['serpapi_key'])),
         'api_key' => trim((string) ($input['api_key'] ?? $current['api_key'])),
         'place_id' => trim((string) ($input['place_id'] ?? $current['place_id'])),
+        'data_id' => trim((string) ($input['data_id'] ?? $current['data_id'])),
         'search_query' => trim((string) ($input['search_query'] ?? $current['search_query'])) ?: $defaults['search_query'],
         'maps_url' => trim((string) ($input['maps_url'] ?? $current['maps_url'])) ?: $defaults['maps_url'],
     ];
@@ -199,14 +203,236 @@ function google_http_request(string $url, string $method = 'GET', ?string $body 
 }
 
 /**
- * Fetches live Google Maps reviews for Dr. Ketan's Advanced Dental Clinic via Google Places API
- * (tries Places API New first, then falls back cleanly to Legacy Places Details API).
+ * Merges newly fetched Google Maps reviews with previously cached reviews so older reviews are preserved
+ * while new reviews added on Google Maps appear automatically at the top.
+ */
+function merge_google_reviews_history(array $freshReviews, array $existingReviews, array $deletedIds = []): array
+{
+    $deletedMap = array_flip(array_map('strval', $deletedIds));
+    $merged = [];
+    $seenKeys = [];
+
+    foreach ([$freshReviews, $existingReviews] as $group) {
+        foreach ($group as $rev) {
+            if (!is_array($rev)) {
+                continue;
+            }
+            $id = (string) ($rev['id'] ?? '');
+            if ($id !== '' && isset($deletedMap[$id])) {
+                continue;
+            }
+            $key = strtolower(trim((string) ($rev['patient_name'] ?? ''))) . '|' . strtolower(trim((string) ($rev['comment'] ?? '')));
+            if ($key !== '|' && isset($seenKeys[$key])) {
+                continue;
+            }
+            if ($key !== '|') {
+                $seenKeys[$key] = true;
+            }
+            $merged[] = $rev;
+        }
+    }
+
+    usort($merged, static function (array $a, array $b): int {
+        return strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? ''));
+    });
+
+    return $merged;
+}
+
+/**
+ * Deletes a synced Google review from cache and records its ID so future auto-syncs keep it removed.
+ */
+function delete_google_cached_review(string $reviewId): bool
+{
+    $cleanId = trim($reviewId);
+    if ($cleanId === '') {
+        return false;
+    }
+
+    $cached = read_google_store_row(2, GOOGLE_REVIEWS_CACHE_FILE);
+    $reviews = is_array($cached['reviews'] ?? null) ? $cached['reviews'] : [];
+    $filtered = array_values(array_filter(
+        $reviews,
+        static fn($item): bool => is_array($item) && (string) ($item['id'] ?? '') !== $cleanId
+    ));
+
+    if (count($filtered) === count($reviews)) {
+        return false;
+    }
+
+    $deletedIds = is_array($cached['deleted_ids'] ?? null) ? $cached['deleted_ids'] : [];
+    if (!in_array($cleanId, $deletedIds, true)) {
+        $deletedIds[] = $cleanId;
+    }
+    $cached['reviews'] = $filtered;
+    $cached['deleted_ids'] = array_slice($deletedIds, -200);
+    return write_google_store_row(2, $cached, GOOGLE_REVIEWS_CACHE_FILE);
+}
+
+/**
+ * Fetches ALL pages of Google Maps reviews via SerpApi (supports full review history beyond 5 reviews).
+ */
+function sync_google_reviews_via_serpapi(array $settings): array
+{
+    $serpKey = trim((string) ($settings['serpapi_key'] ?? ''));
+    $query = trim((string) ($settings['search_query'] ?? "Dr. Ketan's Advanced Dental Clinic, Dindoli, Surat, Gujarat"));
+    $dataId = trim((string) ($settings['data_id'] ?? ''));
+    $placeId = trim((string) ($settings['place_id'] ?? ''));
+
+    if ($serpKey === '') {
+        return ['ok' => false, 'detail' => 'SerpApi key is not set.'];
+    }
+
+    $placeName = "Dr. Ketan's Advanced Dental Clinic";
+    $placeRating = 0.0;
+    $totalReviews = 0;
+
+    if ($dataId === '') {
+        $searchUrl = 'https://serpapi.com/search.json?engine=google_maps&type=search&q='
+            . rawurlencode($query)
+            . '&hl=en&api_key='
+            . rawurlencode($serpKey);
+        [$sCode, $sResp, $sErr] = google_http_request($searchUrl, 'GET');
+        if ($sCode < 200 || $sCode >= 300) {
+            return ['ok' => false, 'detail' => $sErr !== '' ? $sErr : "SerpApi lookup failed (HTTP {$sCode})."];
+        }
+        $sData = json_decode($sResp, true);
+        if (!empty($sData['error'])) {
+            return ['ok' => false, 'detail' => 'SerpApi error: ' . (string) $sData['error']];
+        }
+        $placeRes = $sData['place_results'] ?? ($sData['local_results'][0] ?? null);
+        if (is_array($placeRes)) {
+            $dataId = trim((string) ($placeRes['data_id'] ?? ''));
+            $placeId = $placeId !== '' ? $placeId : trim((string) ($placeRes['place_id'] ?? ''));
+            $placeName = trim((string) ($placeRes['title'] ?? $placeName));
+            $placeRating = (float) ($placeRes['rating'] ?? 0);
+            $totalReviews = (int) ($placeRes['reviews'] ?? 0);
+        }
+        if ($dataId === '') {
+            return ['ok' => false, 'detail' => 'SerpApi could not locate the clinic data_id for "' . $query . '".'];
+        }
+    }
+
+    $fetched = [];
+    $nextToken = '';
+    for ($page = 0; $page < 10; $page++) {
+        $revUrl = 'https://serpapi.com/search.json?engine=google_maps_reviews&data_id='
+            . rawurlencode($dataId)
+            . '&sort_by=newestFirst&hl=en&api_key='
+            . rawurlencode($serpKey);
+        if ($nextToken !== '') {
+            $revUrl .= '&next_page_token=' . rawurlencode($nextToken);
+        }
+        [$rCode, $rResp, $rErr] = google_http_request($revUrl, 'GET');
+        if ($rCode < 200 || $rCode >= 300) {
+            if ($page === 0) {
+                return ['ok' => false, 'detail' => $rErr !== '' ? $rErr : "SerpApi reviews request failed (HTTP {$rCode})."];
+            }
+            break;
+        }
+        $rData = json_decode($rResp, true);
+        if (!empty($rData['error'])) {
+            if ($page === 0) {
+                return ['ok' => false, 'detail' => 'SerpApi error: ' . (string) $rData['error']];
+            }
+            break;
+        }
+
+        if ($page === 0 && !empty($rData['place_info']) && is_array($rData['place_info'])) {
+            $pi = $rData['place_info'];
+            $placeName = trim((string) ($pi['title'] ?? $placeName));
+            $placeRating = (float) ($pi['rating'] ?? $placeRating);
+            $totalReviews = (int) ($pi['reviews'] ?? $totalReviews);
+        }
+
+        $pageReviews = (array) ($rData['reviews'] ?? []);
+        if (empty($pageReviews)) {
+            break;
+        }
+
+        foreach ($pageReviews as $rev) {
+            $author = trim((string) ($rev['user']['name'] ?? 'Google Patient'));
+            $text = trim((string) ($rev['snippet'] ?? ($rev['extracted_snippet']['original'] ?? '')));
+            $rating = max(1, min(5, (int) round((float) ($rev['rating'] ?? 5))));
+            $relTime = trim((string) ($rev['date'] ?? ''));
+            $isoDate = trim((string) ($rev['iso_date'] ?? ''));
+            $createdAt = ($isoDate !== '' && strtotime($isoDate) !== false) ? date('Y-m-d H:i:s', strtotime($isoDate)) : date('Y-m-d H:i:s');
+
+            $fetched[] = [
+                'id' => 'gm_serp_' . substr(md5($author . '|' . $isoDate . '|' . $text), 0, 14),
+                'source' => 'google_maps',
+                'patient_name' => $author,
+                'rating' => $rating,
+                'comment' => $text,
+                'relative_time' => $relTime,
+                'author_photo' => trim((string) ($rev['user']['thumbnail'] ?? '')),
+                'author_url' => trim((string) ($rev['user']['link'] ?? '')),
+                'doctor' => $placeName,
+                'category_name' => 'Google Maps Review',
+                'created_at' => $createdAt,
+            ];
+        }
+
+        $nextToken = trim((string) ($rData['serpapi_pagination']['next_page_token'] ?? ''));
+        if ($nextToken === '') {
+            break;
+        }
+    }
+
+    if ($dataId !== trim((string) ($settings['data_id'] ?? '')) || $placeId !== trim((string) ($settings['place_id'] ?? ''))) {
+        $settings['data_id'] = $dataId;
+        if ($placeId !== '') {
+            $settings['place_id'] = $placeId;
+        }
+        save_google_reviews_settings($settings);
+    }
+
+    $existingCache = read_google_store_row(2, GOOGLE_REVIEWS_CACHE_FILE);
+    $mergedReviews = merge_google_reviews_history(
+        $fetched,
+        is_array($existingCache['reviews'] ?? null) ? $existingCache['reviews'] : [],
+        is_array($existingCache['deleted_ids'] ?? null) ? $existingCache['deleted_ids'] : []
+    );
+
+    $cachePayload = [
+        'place_id' => $placeId !== '' ? $placeId : (string) ($existingCache['place_id'] ?? ''),
+        'data_id' => $dataId,
+        'place_name' => $placeName,
+        'rating' => $placeRating > 0 ? round($placeRating, 1) : (float) ($existingCache['rating'] ?? 5.0),
+        'user_ratings_total' => $totalReviews > 0 ? $totalReviews : count($mergedReviews),
+        'maps_url' => get_google_maps_clinic_url($settings, $existingCache),
+        'synced_at' => date('Y-m-d H:i:s'),
+        'synced_ts' => time(),
+        'deleted_ids' => is_array($existingCache['deleted_ids'] ?? null) ? $existingCache['deleted_ids'] : [],
+        'reviews' => $mergedReviews,
+    ];
+    write_google_store_row(2, $cachePayload, GOOGLE_REVIEWS_CACHE_FILE);
+
+    return [
+        'ok' => true,
+        'place_id' => $cachePayload['place_id'],
+        'place_name' => $placeName,
+        'rating' => $cachePayload['rating'],
+        'user_ratings_total' => $cachePayload['user_ratings_total'],
+        'count' => count($mergedReviews),
+        'detail' => 'Synced ' . count($fetched) . ' Google Maps review(s) via SerpApi (Total saved on website: ' . count($mergedReviews) . ').',
+    ];
+}
+
+/**
+ * Fetches live Google Maps reviews for Dr. Ketan's Advanced Dental Clinic via SerpApi or Google Places API
+ * and preserves full review history so every new review adds automatically without losing older reviews.
  */
 function sync_google_maps_reviews(?array $overrideSettings = null): array
 {
     $settings = $overrideSettings !== null
         ? array_merge(get_google_reviews_settings(), $overrideSettings)
         : get_google_reviews_settings();
+
+    $serpKey = trim((string) ($settings['serpapi_key'] ?? ''));
+    if ($serpKey !== '') {
+        return sync_google_reviews_via_serpapi($settings);
+    }
 
     $apiKey = trim((string) ($settings['api_key'] ?? ''));
     $placeId = trim((string) ($settings['place_id'] ?? ''));
@@ -215,7 +441,7 @@ function sync_google_maps_reviews(?array $overrideSettings = null): array
     if ($apiKey === '') {
         return [
             'ok' => false,
-            'detail' => 'Google Places API Key is not configured yet. Add your key in Google Maps Settings or import reviews below.',
+            'detail' => 'Add a SerpApi Key (for all Google Maps reviews) or Google Places API Key in Google Maps Settings above, or add reviews manually below.',
         ];
     }
 
@@ -381,15 +607,23 @@ function sync_google_maps_reviews(?array $overrideSettings = null): array
         save_google_reviews_settings($settings);
     }
 
+    $existingCache = read_google_store_row(2, GOOGLE_REVIEWS_CACHE_FILE);
+    $mergedReviews = merge_google_reviews_history(
+        $normalizedReviews,
+        is_array($existingCache['reviews'] ?? null) ? $existingCache['reviews'] : [],
+        is_array($existingCache['deleted_ids'] ?? null) ? $existingCache['deleted_ids'] : []
+    );
+
     $cachePayload = [
         'place_id' => $placeId,
         'place_name' => $placeName,
         'rating' => round($placeRating, 1),
-        'user_ratings_total' => $totalReviews,
+        'user_ratings_total' => $totalReviews > 0 ? $totalReviews : count($mergedReviews),
         'maps_url' => $mapsUri !== '' ? $mapsUri : get_google_maps_clinic_url($settings, []),
         'synced_at' => date('Y-m-d H:i:s'),
         'synced_ts' => time(),
-        'reviews' => $normalizedReviews,
+        'deleted_ids' => is_array($existingCache['deleted_ids'] ?? null) ? $existingCache['deleted_ids'] : [],
+        'reviews' => $mergedReviews,
     ];
     write_google_store_row(2, $cachePayload, GOOGLE_REVIEWS_CACHE_FILE);
 
@@ -398,9 +632,9 @@ function sync_google_maps_reviews(?array $overrideSettings = null): array
         'place_id' => $placeId,
         'place_name' => $placeName,
         'rating' => $cachePayload['rating'],
-        'user_ratings_total' => $totalReviews,
-        'count' => count($normalizedReviews),
-        'detail' => 'Synced ' . count($normalizedReviews) . ' Google Maps review(s) for ' . $placeName . ' (Rating: ' . number_format($cachePayload['rating'], 1) . ' / 5 across ' . $totalReviews . ' Google reviews).',
+        'user_ratings_total' => $cachePayload['user_ratings_total'],
+        'count' => count($mergedReviews),
+        'detail' => 'Synced ' . count($normalizedReviews) . ' newest Google Maps review(s) (Total saved: ' . count($mergedReviews) . ' · Google Rating: ' . number_format($cachePayload['rating'], 1) . ' / 5 across ' . $totalReviews . ' Google reviews).',
     ];
 }
 
@@ -408,9 +642,9 @@ function get_google_reviews_cache(bool $allowAutoRefresh = false): array
 {
     $cached = read_google_store_row(2, GOOGLE_REVIEWS_CACHE_FILE);
     $settings = get_google_reviews_settings();
-    $apiKey = trim((string) ($settings['api_key'] ?? ''));
+    $hasSyncKey = trim((string) ($settings['serpapi_key'] ?? '')) !== '' || trim((string) ($settings['api_key'] ?? '')) !== '';
 
-    if ($allowAutoRefresh && $apiKey !== '') {
+    if ($allowAutoRefresh && $hasSyncKey) {
         $lastSync = (int) ($cached['synced_ts'] ?? 0);
         if ($lastSync === 0 || (time() - $lastSync) >= GOOGLE_REVIEWS_CACHE_TTL_SECONDS) {
             $syncRes = sync_google_maps_reviews($settings);
