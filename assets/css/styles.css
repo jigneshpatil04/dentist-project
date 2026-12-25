@@ -2928,3 +2928,189 @@ th {
     flex: 1;
   }
 }
+
+/* ==========================================================================
+   Live Clinic Queue Strip & Queue Board
+   ========================================================================== */
+.live-queue-strip {
+  background: var(--surface-tint);
+  border-bottom: 1px solid var(--border);
+  padding: 0.9rem 0;
+}
+
+.live-queue-strip-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.live-queue-strip-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.live-queue-strip-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.live-queue-strip-stats strong {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.live-queue-sep {
+  color: var(--muted);
+}
+
+.queue-board-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.queue-highlight-card {
+  padding: 1.25rem 1.35rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.queue-highlight-card.is-serving {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.queue-highlight-card.is-serving .queue-card-label,
+.queue-highlight-card.is-serving .queue-patient-meta {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.queue-highlight-card.is-next {
+  background: var(--gold-soft);
+  border-color: #e6d1ab;
+}
+
+.queue-card-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.queue-token-big {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.queue-patient-meta {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.queue-list-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.queue-row-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.queue-row-card.is-serving {
+  background: #edf7f2;
+  border-color: #8fd1b0;
+}
+
+.queue-row-card.is-next {
+  background: var(--gold-soft);
+  border-color: #e6d1ab;
+}
+
+.queue-row-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.queue-row-left strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.queue-row-left small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.queue-token-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.queue-state-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.queue-state-badge.is-serving {
+  background: #1a8f4c;
+  color: #ffffff;
+}
+
+.queue-state-badge.is-next {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid #ead196;
+}
+
+.queue-state-badge.is-waiting {
+  background: var(--surface-tint);
+  color: var(--primary);
+}
+
+.queue-state-badge.is-done {
+  background: #eceff1;
+  color: #546e7a;
+}
+
+@media (max-width: 820px) {
+  .queue-board-grid {
+    grid-template-columns: 1fr;
+  }
+}

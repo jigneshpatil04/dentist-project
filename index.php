@@ -6,6 +6,7 @@ require_once __DIR__ . '/config/storage.php';
 
 $services = get_dental_services();
 $doctors = get_doctors();
+$liveQueueToday = get_live_queue_for_date();
 $heroStats = $clinic['stats'];
 $faqs = get_faqs();
 $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', 'Emergency'];
@@ -70,6 +71,34 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
       <div class="trust-icon" aria-hidden="true">♥</div>
       <span><?= h(t('Anxiety-Free Sedation & Comfort Menu')) ?></span>
     </div>
+  </div>
+</section>
+
+<!-- Live Clinic Queue Status Bar -->
+<section class="live-queue-strip" id="homeLiveQueueStrip" data-queue-date="<?= h($liveQueueToday['date']) ?>" aria-label="Live Clinic Queue">
+  <div class="container live-queue-strip-inner">
+    <div class="live-queue-strip-left">
+      <span class="eyebrow" style="margin-bottom:0;">
+        <span class="pulse-dot" style="display:inline-block; vertical-align:middle; margin-right:6px;" aria-hidden="true"></span>
+        <?= h(t('Live Queue')) ?>
+      </span>
+      <div class="live-queue-strip-stats">
+        <span>
+          <?= h(t('Now Serving')) ?>:
+          <strong id="homeLqServing"><?= $liveQueueToday['now_serving'] !== null ? 'Token #' . (int) $liveQueueToday['now_serving']['token_number'] : '—' ?></strong>
+        </span>
+        <span class="live-queue-sep" aria-hidden="true">·</span>
+        <span>
+          <?= h(t('Next Up')) ?>:
+          <strong id="homeLqNext"><?= $liveQueueToday['next_waiting'] !== null ? 'Token #' . (int) $liveQueueToday['next_waiting']['token_number'] : '—' ?></strong>
+        </span>
+        <span class="live-queue-sep" aria-hidden="true">·</span>
+        <span>
+          <?= h(t('Waiting')) ?>: <strong id="homeLqWaitingCount"><?= count($liveQueueToday['waiting_list']) ?></strong>
+        </span>
+      </div>
+    </div>
+    <a href="queue.php" class="btn btn-outline btn-sm"><?= h(t('View Live Queue')) ?> →</a>
   </div>
 </section>
 

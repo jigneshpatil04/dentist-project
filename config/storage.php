@@ -60,6 +60,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en',
                 token_number INT NULL,
                 token_date DATE NULL,
+                queue_status VARCHAR(20) NOT NULL DEFAULT 'waiting',
+                called_at TIMESTAMP NULL,
                 notes TEXT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'Pending',
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -125,6 +127,8 @@ function ensure_mysql_schema(PDO $pdo): void
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en'",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_number INT NULL",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_date DATE NULL",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status VARCHAR(20) NOT NULL DEFAULT 'waiting'",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS called_at TIMESTAMP NULL",
         ];
     } else {
         $queries = [
@@ -143,6 +147,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en',
                 `token_number` INT UNSIGNED NULL,
                 `token_date` DATE NULL,
+                `queue_status` VARCHAR(20) NOT NULL DEFAULT 'waiting',
+                `called_at` DATETIME NULL,
                 `notes` TEXT NULL,
                 `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
                 `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -220,6 +226,8 @@ function ensure_mysql_schema(PDO $pdo): void
             "ALTER TABLE `appointments` ADD COLUMN `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en' AFTER `gender`",
             "ALTER TABLE `appointments` ADD COLUMN `token_number` INT UNSIGNED NULL AFTER `preferred_lang`",
             "ALTER TABLE `appointments` ADD COLUMN `token_date` DATE NULL AFTER `token_number`",
+            "ALTER TABLE `appointments` ADD COLUMN `queue_status` VARCHAR(20) NOT NULL DEFAULT 'waiting' AFTER `token_date`",
+            "ALTER TABLE `appointments` ADD COLUMN `called_at` DATETIME NULL AFTER `queue_status`",
         ];
     }
 
@@ -399,6 +407,8 @@ function save_appointment(array $data): array
         'preferred_lang' => normalize_appointment_lang($data['preferred_lang'] ?? null),
         'token_number' => null,
         'token_date' => null,
+        'queue_status' => 'waiting',
+        'called_at' => null,
         'notes' => trim($data['notes'] ?? ''),
         'status' => 'Pending',
         'created_at' => date('Y-m-d H:i:s'),
@@ -664,6 +674,211 @@ function update_appointment_details(
 function update_appointment_status(string $referenceCode, string $status): bool
 {
     return update_appointment_details($referenceCode, $status);
+}
+
+/**
+ * Returns the live queue state for a specific date (defaults to today Y-m-d).
+ * Includes confirmed/completed visits with assigned daily tokens sorted by token_number ASC.
+ */
+function get_live_queue_for_date(?string $date = null): array
+{
+    $targetDate = ($date !== null && trim($date) !== '' && strtotime($date) !== false)
+        ? date('Y-m-d', strtotime(trim($date)))
+        : date('Y-m-d');
+
+    $all = get_appointments();
+    $items = [];
+    foreach ($all as $row) {
+        $token = (int) ($row['token_number'] ?? 0);
+        if ($token <= 0) {
+            continue;
+        }
+        $rowDate = trim((string) ($row['token_date'] ?? $row['preferred_date'] ?? ''));
+        if ($rowDate !== $targetDate) {
+            continue;
+        }
+        $st = (string) ($row['status'] ?? 'Pending');
+        if ($st === 'Cancelled' || $st === 'Pending') {
+            continue;
+        }
+        $qState = trim((string) ($row['queue_status'] ?? ''));
+        if ($qState === '') {
+            $qState = ($st === 'Completed') ? 'done' : 'waiting';
+        } elseif ($st === 'Completed' && $qState !== 'done') {
+            $qState = 'done';
+        }
+        $row['token_number'] = $token;
+        $row['token_date'] = $rowDate;
+        $row['queue_status'] = $qState;
+        $items[] = $row;
+    }
+
+    usort($items, static function (array $a, array $b): int {
+        return ((int) $a['token_number']) <=> ((int) $b['token_number']);
+    });
+
+    $nowServing = null;
+    $waitingList = [];
+    $completedList = [];
+
+    foreach ($items as $item) {
+        if ($item['queue_status'] === 'serving' && $nowServing === null) {
+            $nowServing = $item;
+        } elseif ($item['queue_status'] === 'done') {
+            $completedList[] = $item;
+        } else {
+            $waitingList[] = $item;
+        }
+    }
+
+    $nextWaiting = $waitingList[0] ?? null;
+
+    return [
+        'date' => $targetDate,
+        'now_serving' => $nowServing,
+        'next_waiting' => $nextWaiting,
+        'waiting_list' => $waitingList,
+        'completed_list' => $completedList,
+        'items' => $items,
+    ];
+}
+
+/**
+ * Sets a specific appointment's token as 'serving' in the live queue (marking any prior serving token as 'done')
+ * and returns both the now-serving patient and the next waiting patient so WhatsApp alerts can be sent immediately.
+ */
+function call_queue_token(string $referenceCode): array
+{
+    $cleanRef = trim($referenceCode);
+    if ($cleanRef === '') {
+        return ['ok' => false, 'detail' => 'Missing reference code.'];
+    }
+
+    $appt = get_appointment_by_reference($cleanRef);
+    if ($appt === null) {
+        return ['ok' => false, 'detail' => 'Appointment not found.'];
+    }
+
+    if ((int) ($appt['token_number'] ?? 0) <= 0 || ($appt['status'] ?? '') !== 'Confirmed') {
+        update_appointment_details($cleanRef, 'Confirmed');
+        $appt = get_appointment_by_reference($cleanRef) ?? $appt;
+    }
+
+    $targetDate = trim((string) ($appt['token_date'] ?? $appt['preferred_date'] ?? ''));
+    if ($targetDate === '' || strtotime($targetDate) === false) {
+        $targetDate = date('Y-m-d');
+    } else {
+        $targetDate = date('Y-m-d', strtotime($targetDate));
+    }
+
+    $nowStr = date('Y-m-d H:i:s');
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $doneStmt = $pdo->prepare(
+                "UPDATE appointments
+                 SET queue_status = 'done', status = 'Completed'
+                 WHERE token_date = :tdate AND queue_status = 'serving' AND reference_code <> :ref"
+            );
+            $doneStmt->execute([':tdate' => $targetDate, ':ref' => $cleanRef]);
+
+            $serveStmt = $pdo->prepare(
+                "UPDATE appointments
+                 SET queue_status = 'serving', status = 'Confirmed', called_at = :called
+                 WHERE reference_code = :ref"
+            );
+            $serveStmt->execute([':called' => $nowStr, ':ref' => $cleanRef]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'detail' => 'Could not update queue state in database: ' . $e->getMessage()];
+        }
+    } else {
+        $appointments = read_json_records('appointments.json');
+        foreach ($appointments as &$row) {
+            $rowDate = trim((string) ($row['token_date'] ?? $row['preferred_date'] ?? ''));
+            if (($row['reference_code'] ?? '') === $cleanRef) {
+                $row['status'] = 'Confirmed';
+                $row['queue_status'] = 'serving';
+                $row['called_at'] = $nowStr;
+            } elseif ($rowDate === $targetDate && ($row['queue_status'] ?? '') === 'serving') {
+                $row['queue_status'] = 'done';
+                $row['status'] = 'Completed';
+            }
+        }
+        unset($row);
+        write_json_records('appointments.json', $appointments);
+    }
+
+    $queue = get_live_queue_for_date($targetDate);
+    $serving = $queue['now_serving'] ?? get_appointment_by_reference($cleanRef);
+    $servingToken = (int) ($serving['token_number'] ?? 0);
+    $nextWaiting = null;
+    foreach ($queue['waiting_list'] as $wItem) {
+        if ((int) ($wItem['token_number'] ?? 0) > $servingToken) {
+            $nextWaiting = $wItem;
+            break;
+        }
+    }
+    if ($nextWaiting === null && !empty($queue['waiting_list'])) {
+        $nextWaiting = $queue['waiting_list'][0];
+    }
+
+    return [
+        'ok' => true,
+        'date' => $targetDate,
+        'serving' => $serving,
+        'next_waiting' => $nextWaiting,
+        'queue' => $queue,
+    ];
+}
+
+/**
+ * Advances the live queue for a date to the next waiting token.
+ */
+function advance_live_queue(?string $date = null): array
+{
+    $queue = get_live_queue_for_date($date);
+    $next = $queue['next_waiting'] ?? null;
+    if ($next === null) {
+        return ['ok' => false, 'detail' => 'No waiting patients left in today\'s queue.'];
+    }
+    return call_queue_token((string) $next['reference_code']);
+}
+
+/**
+ * Marks a live queue appointment token as done / completed.
+ */
+function complete_queue_token(string $referenceCode): bool
+{
+    $cleanRef = trim($referenceCode);
+    if ($cleanRef === '') {
+        return false;
+    }
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare(
+                "UPDATE appointments SET queue_status = 'done', status = 'Completed' WHERE reference_code = :ref"
+            );
+            return $stmt->execute([':ref' => $cleanRef]);
+        } catch (Throwable $e) {
+            return update_appointment_details($cleanRef, 'Completed');
+        }
+    }
+
+    $appointments = read_json_records('appointments.json');
+    $changed = false;
+    foreach ($appointments as &$row) {
+        if (($row['reference_code'] ?? '') === $cleanRef) {
+            $row['queue_status'] = 'done';
+            $row['status'] = 'Completed';
+            $changed = true;
+            break;
+        }
+    }
+    unset($row);
+
+    return $changed ? write_json_records('appointments.json', $appointments) : false;
 }
 
 /**

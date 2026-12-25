@@ -862,4 +862,87 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 12. Public Live Queue Auto-Refresh (every 8 seconds)
+  const homeQueueStrip = document.getElementById('homeLiveQueueStrip');
+  const publicQueueApp = document.getElementById('publicLiveQueueApp');
+  if (homeQueueStrip || publicQueueApp) {
+    const qDate = (publicQueueApp?.dataset.queueDate || homeQueueStrip?.dataset.queueDate || '').trim();
+    const esc = (s) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const refreshLiveQueue = async () => {
+      try {
+        const url = `queue.php?live=1${qDate ? `&date=${encodeURIComponent(qDate)}` : ''}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const servingLabel = data.now_serving ? `Token #${data.now_serving.token_number}` : '—';
+        const nextLabel = data.next_waiting ? `Token #${data.next_waiting.token_number}` : '—';
+
+        const hServing = document.getElementById('homeLqServing');
+        const hNext = document.getElementById('homeLqNext');
+        const hWait = document.getElementById('homeLqWaitingCount');
+        if (hServing) hServing.textContent = servingLabel;
+        if (hNext) hNext.textContent = nextLabel;
+        if (hWait) hWait.textContent = String(data.waiting_count || 0);
+
+        if (publicQueueApp) {
+          const lqServingToken = document.getElementById('lqServingToken');
+          const lqServingName = document.getElementById('lqServingName');
+          const lqNextToken = document.getElementById('lqNextToken');
+          const lqNextName = document.getElementById('lqNextName');
+          const lqCounts = document.getElementById('lqCounts');
+          const lqList = document.getElementById('lqListContainer');
+
+          if (lqServingToken) lqServingToken.textContent = servingLabel;
+          if (lqServingName) {
+            lqServingName.textContent = data.now_serving
+              ? `${data.now_serving.patient_name} · ${data.now_serving.doctor || ''}`
+              : 'Waiting for next patient call';
+          }
+          if (lqNextToken) lqNextToken.textContent = nextLabel;
+          if (lqNextName) {
+            lqNextName.textContent = data.next_waiting
+              ? `${data.next_waiting.patient_name} · ${data.next_waiting.preferred_time || ''}`
+              : 'No waiting tokens right now';
+          }
+          if (lqCounts) lqCounts.textContent = `${data.waiting_count || 0} / ${data.completed_count || 0}`;
+
+          if (lqList && Array.isArray(data.items)) {
+            if (data.items.length === 0) {
+              lqList.innerHTML = '<p style="margin:0; padding:1.25rem 0; color:var(--muted); text-align:center;">No confirmed tokens in today\'s queue yet.</p>';
+            } else {
+              const nextRef = data.next_waiting ? data.next_waiting.reference_code : '';
+              lqList.innerHTML = `<div class="queue-list-grid">${data.items
+                .map((item) => {
+                  const qs = item.queue_status || 'waiting';
+                  const isNext = nextRef && item.reference_code === nextRef;
+                  const cls = qs === 'serving' ? 'is-serving' : qs === 'done' ? 'is-done' : isNext ? 'is-next' : 'is-waiting';
+                  const lbl = qs === 'serving' ? 'Now Serving' : qs === 'done' ? 'Completed' : isNext ? 'Next Up' : 'Waiting';
+                  return `
+                    <div class="queue-row-card ${cls}">
+                      <div class="queue-row-left">
+                        <span class="queue-token-pill">Token #${Number(item.token_number)}</span>
+                        <div>
+                          <strong>${esc(item.patient_name)}</strong>
+                          <small>${esc(item.preferred_time)} · ${esc(item.doctor)}</small>
+                        </div>
+                      </div>
+                      <span class="queue-state-badge ${cls}">${lbl}</span>
+                    </div>`;
+                })
+                .join('')}</div>`;
+            }
+          }
+        }
+      } catch (_) {}
+    };
+
+    setInterval(refreshLiveQueue, 8000);
+  }
+
 });

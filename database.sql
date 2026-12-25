@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en',
   `token_number` INT UNSIGNED NULL,
   `token_date` DATE NULL,
+  `queue_status` VARCHAR(20) NOT NULL DEFAULT 'waiting',
+  `called_at` DATETIME NULL,
   `notes` TEXT NULL,
   `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

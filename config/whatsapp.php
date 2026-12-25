@@ -471,6 +471,139 @@ function build_appointment_whatsapp_url(
     return "https://web.whatsapp.com/send?phone={$phone}&text={$encoded}";
 }
 
+/**
+ * Formats the direct WhatsApp alert sent when a patient's live queue token number is called NOW.
+ */
+function build_queue_now_serving_whatsapp_message(array $appointment, array $clinic, ?string $lang = null): string
+{
+    $resolvedLang = resolve_whatsapp_message_lang($lang, $appointment);
+    $patient = trim((string) ($appointment['patient_name'] ?? 'Patient'));
+    $tokenNum = (int) ($appointment['token_number'] ?? 0);
+    $doctor = translate_whatsapp_doctor_name(trim((string) ($appointment['doctor'] ?? 'Dentist')), $resolvedLang);
+    $tokenLabel = $tokenNum > 0 ? "#{$tokenNum}" : '-';
+
+    if ($resolvedLang === 'gu') {
+        $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
+        return implode("\n", [
+            "નમસ્તે {$patient},",
+            '',
+            "*{$clinicName}* ખાતે *હવે તમારો નંબર આવી ગયો છે!*",
+            '',
+            "ટોકન નંબર: *{$tokenLabel}*",
+            "ડૉક્ટર: {$doctor}",
+            '',
+            'કૃપા કરીને તરત જ ક્લિનિકમાં ડૉક્ટરની કેબિન / રિસેપ્શન પર આવો.',
+        ]);
+    }
+
+    if ($resolvedLang === 'hi') {
+        $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्ते {$patient},",
+            '',
+            "*{$clinicName}* में *अब आपका नंबर आ गया है!*",
+            '',
+            "टोकन नंबर: *{$tokenLabel}*",
+            "डॉक्टर: {$doctor}",
+            '',
+            'कृपया तुरंत डॉक्टर के केबिन / रिसेप्शन डेस्क पर आ जाएं।',
+        ]);
+    }
+
+    if ($resolvedLang === 'mr') {
+        $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्कार {$patient},",
+            '',
+            "*{$clinicName}* येथे *आता तुमचा नंबर आला आहे!*",
+            '',
+            "टोकन क्रमांक: *{$tokenLabel}*",
+            "डॉक्टर: {$doctor}",
+            '',
+            'कृपया ताबडतोब डॉक्टरांच्या केबिन / रिसेप्शनवर या.',
+        ]);
+    }
+
+    return implode("\n", [
+        "Hello {$patient},",
+        '',
+        "Your turn is *NOW* at *{$clinic['name']}*!",
+        '',
+        "Token Number: *{$tokenLabel}*",
+        "Doctor: {$doctor}",
+        '',
+        "Please proceed directly to the doctor's cabin / reception desk.",
+    ]);
+}
+
+/**
+ * Formats the WhatsApp alert sent to the next patient in the queue when their turn is approaching.
+ */
+function build_queue_approaching_whatsapp_message(
+    array $nextAppointment,
+    array $servingAppointment,
+    array $clinic,
+    ?string $lang = null
+): string {
+    $resolvedLang = resolve_whatsapp_message_lang($lang, $nextAppointment);
+    $patient = trim((string) ($nextAppointment['patient_name'] ?? 'Patient'));
+    $nextToken = (int) ($nextAppointment['token_number'] ?? 0);
+    $servingToken = (int) ($servingAppointment['token_number'] ?? 0);
+
+    if ($resolvedLang === 'gu') {
+        $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
+        return implode("\n", [
+            "નમસ્તે {$patient},",
+            '',
+            "*{$clinicName}* ખાતે હવે પછી *તમારો નંબર* છે!",
+            '',
+            "હાલમાં ચાલુ ટોકન: *#{$servingToken}*",
+            "તમારો ટોકન નંબર: *#{$nextToken}*",
+            '',
+            'કૃપા કરીને રિસેપ્શન પાસે તૈયાર રહો.',
+        ]);
+    }
+
+    if ($resolvedLang === 'hi') {
+        $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्ते {$patient},",
+            '',
+            "*{$clinicName}* में अब अगला नंबर *आपका* है!",
+            '',
+            "अभी चल रहा टोकन: *#{$servingToken}*",
+            "आपका टोकन नंबर: *#{$nextToken}*",
+            '',
+            'कृपया रिसेप्शन के पास तैयार रहें।',
+        ]);
+    }
+
+    if ($resolvedLang === 'mr') {
+        $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
+        return implode("\n", [
+            "नमस्कार {$patient},",
+            '',
+            "*{$clinicName}* येथे पुढचा नंबर *तुमचा* आहे!",
+            '',
+            "सध्या सुरू असलेला टोकन: *#{$servingToken}*",
+            "तुमचा टोकन क्रमांक: *#{$nextToken}*",
+            '',
+            'कृपया रिसेप्शनजवळ तयार राहा.',
+        ]);
+    }
+
+    return implode("\n", [
+        "Hello {$patient},",
+        '',
+        "Your turn is *NEXT* at *{$clinic['name']}*!",
+        '',
+        "Now Serving: *Token #{$servingToken}*",
+        "Your Token: *#{$nextToken}*",
+        '',
+        'Please be ready near the reception area.',
+    ]);
+}
+
 function is_whatsapp_api_mode(string $mode): bool
 {
     return in_array($mode, ['local_bridge', 'api_key', 'ultramsg', 'meta_cloud', 'twilio'], true);

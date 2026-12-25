@@ -109,6 +109,7 @@ function h(string $str): string
         <a href="services.php" class="nav-link <?= nav_active('services', $activePage) ?>"><?= h(t('Services')) ?></a>
         <a href="doctors.php" class="nav-link <?= nav_active('doctors', $activePage) ?>"><?= h(t('Our Doctors')) ?></a>
         <a href="about.php" class="nav-link <?= nav_active('about', $activePage) ?>"><?= h(t('Clinic & Tech')) ?></a>
+        <a href="queue.php" class="nav-link <?= nav_active('queue', $activePage) ?>"><?= h(t('Live Queue')) ?></a>
         <a href="contact.php" class="nav-link <?= nav_active('contact', $activePage) ?>"><?= h(t('Contact')) ?></a>
       </nav>
 
@@ -141,6 +142,7 @@ function h(string $str): string
       <a href="services.php" class="mobile-link <?= nav_active('services', $activePage) ?>"><?= h(t('Services & Pricing')) ?></a>
       <a href="doctors.php" class="mobile-link <?= nav_active('doctors', $activePage) ?>"><?= h(t('Our Doctors')) ?></a>
       <a href="about.php" class="mobile-link <?= nav_active('about', $activePage) ?>"><?= h(t('Clinic & Technology')) ?></a>
+      <a href="queue.php" class="mobile-link <?= nav_active('queue', $activePage) ?>"><?= h(t('Live Queue')) ?></a>
       <a href="contact.php" class="mobile-link <?= nav_active('contact', $activePage) ?>"><?= h(t('Contact & Hours')) ?></a>
       <a href="admin.php" class="mobile-link <?= nav_active('admin', $activePage) ?>"><?= h(t('Staff Portal')) ?></a>
       <div class="mobile-drawer-footer">
