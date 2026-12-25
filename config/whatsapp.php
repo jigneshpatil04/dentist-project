@@ -357,7 +357,6 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         }
         array_push(
             $lines,
-            "રેફરન્સ નંબર: {$ref}",
             "સારવાર: {$service}",
             "ડૉક્ટર: {$doctor}",
             "તારીખ: {$formattedDate}",
@@ -384,7 +383,6 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         }
         array_push(
             $lines,
-            "रेफ़रेंस नंबर: {$ref}",
             "उपचार: {$service}",
             "डॉक्टर: {$doctor}",
             "तारीख: {$formattedDate}",
@@ -411,7 +409,6 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         }
         array_push(
             $lines,
-            "रेफरन्स क्रमांक: {$ref}",
             "उपचार: {$service}",
             "डॉक्टर: {$doctor}",
             "दिनांक: {$formattedDate}",
@@ -436,7 +433,6 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
     }
     array_push(
         $lines,
-        "Reference: {$ref}",
         "Treatment: {$service}",
         "Doctor: {$doctor}",
         "Date: {$formattedDate}",

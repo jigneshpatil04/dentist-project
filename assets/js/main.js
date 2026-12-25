@@ -226,7 +226,6 @@ document.addEventListener('DOMContentLoaded', () => {
       '',
       `Your appointment at *${row.dataset.clinicName || "Dr. Ketan's Advanced Dental Clinic"}* is *CONFIRMED*!`,
       '',
-      `Reference: ${row.dataset.ref || ''}`,
       `Treatment: ${row.dataset.service || ''}`,
       `Doctor: ${row.dataset.doctor || ''}`,
       `Date: ${formattedDate}`,
