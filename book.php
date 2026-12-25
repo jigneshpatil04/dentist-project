@@ -70,26 +70,46 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
         }
 
         if (empty($paymentErrors)) {
-            $payStatus = ($chosenMethod === 'Pay at Clinic Desk') ? 'pay_at_clinic' : 'paid';
-            $txnSuffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
-            if ($chosenMethod === 'UPI / QR Code') {
-                $utr = trim((string) ($_POST['upi_utr'] ?? ''));
-                $payRef = $utr !== '' ? $utr : ('UPI-' . $txnSuffix);
-            } elseif ($chosenMethod === 'Debit / Credit Card') {
-                $cardDigits = preg_replace('/\D/', '', (string) ($_POST['card_number'] ?? ''));
-                $last4 = strlen($cardDigits) >= 4 ? substr($cardDigits, -4) : 'CARD';
-                $payRef = 'CARD-' . $last4 . '-' . $txnSuffix;
-            } elseif ($chosenMethod === 'NetBanking') {
-                $bankName = trim((string) ($_POST['bank_name'] ?? 'Online'));
-                $chosenMethod = 'NetBanking (' . ($bankName !== '' ? $bankName : 'Bank') . ')';
-                $payRef = 'NB-' . $txnSuffix;
-            } else {
-                $payRef = 'CLINIC-' . $txnSuffix;
-            }
+            if (($_POST['razorpay_checkout'] ?? '') === '1') {
+                $rzpPayId = trim((string) ($_POST['razorpay_payment_id'] ?? ''));
+                $rzpOrderId = trim((string) ($_POST['razorpay_order_id'] ?? ''));
+                $rzpSignature = trim((string) ($_POST['razorpay_signature'] ?? ''));
+                $rzpSecret = trim((string) ($paySettings['razorpay_key_secret'] ?? ''));
 
-            update_appointment_payment($ref, $chosenMethod, $payStatus, $payRef);
-            $paymentCompletedFlag = true;
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                if ($rzpPayId === '') {
+                    $paymentErrors[] = 'Razorpay payment ID was not received. Please try again.';
+                } elseif ($rzpOrderId !== '' && $rzpSecret !== '' && !verify_razorpay_signature($rzpOrderId, $rzpPayId, $rzpSignature, $rzpSecret)) {
+                    $paymentErrors[] = 'Razorpay payment signature verification failed.';
+                } else {
+                    update_appointment_payment($ref, 'Razorpay Online', 'paid', $rzpPayId);
+                    $paymentCompletedFlag = true;
+                    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                }
+            } else {
+                $payStatus = ($chosenMethod === 'Pay at Clinic Desk') ? 'pay_at_clinic' : 'paid';
+                $txnSuffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+                if ($chosenMethod === 'UPI / QR Code') {
+                    $utr = trim((string) ($_POST['upi_utr'] ?? ''));
+                    $payRef = $utr !== '' ? $utr : ('RZP-UPI-' . $txnSuffix);
+                } elseif ($chosenMethod === 'Debit / Credit Card') {
+                    $cardDigits = preg_replace('/\D/', '', (string) ($_POST['card_number'] ?? ''));
+                    $last4 = strlen($cardDigits) >= 4 ? substr($cardDigits, -4) : 'CARD';
+                    $payRef = 'RZP-CARD-' . $last4 . '-' . $txnSuffix;
+                } elseif ($chosenMethod === 'NetBanking') {
+                    $bankName = trim((string) ($_POST['bank_name'] ?? 'Online'));
+                    $chosenMethod = 'Razorpay NetBanking (' . ($bankName !== '' ? $bankName : 'Bank') . ')';
+                    $payRef = 'RZP-NB-' . $txnSuffix;
+                } else {
+                    $payRef = 'CLINIC-' . $txnSuffix;
+                }
+
+                $finalMethod = ($chosenMethod === 'UPI / QR Code' || $chosenMethod === 'Debit / Credit Card')
+                    ? ('Razorpay · ' . $chosenMethod)
+                    : $chosenMethod;
+                update_appointment_payment($ref, $finalMethod, $payStatus, $payRef);
+                $paymentCompletedFlag = true;
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            }
         }
         $confirmedBooking = get_appointment_by_reference($ref) ?? $existingBooking;
     }
@@ -171,144 +191,219 @@ require_once __DIR__ . '/includes/header.php';
         ?>
 
         <?php if ($needsPaymentNow): ?>
-          <div class="confirmation-card" style="text-align:left;">
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.75rem;">
-              <span class="eyebrow" style="background: var(--gold-soft); color: #7a5718; margin:0;"><?= h(t('Step 2 of 2 · New Patient Consultation Fee')) ?></span>
-              <div class="ref-pill" style="margin:0;"><?= h($confirmedBooking['reference_code']) ?></div>
-            </div>
-            <h2 style="margin-bottom:0.35rem;"><?= h(t('Complete Your Consultation Fee Payment')) ?> (₹<?= number_format($bookingFee) ?>)</h2>
-            <p style="margin-bottom:1.1rem; color:var(--muted);">
-              Appointment request saved for <strong><?= h($confirmedBooking['patient_name']) ?></strong>
-              (<?= h(date('D, M j, Y', strtotime($confirmedBooking['preferred_date']))) ?> · <?= h($confirmedBooking['preferred_time']) ?>).
-              Choose a payment method below to complete your new patient consultation fee.
-            </p>
-
-            <?php if (!empty($paymentErrors)): ?>
-              <div class="alert alert-error" role="alert">
-                <?= h(implode(' ', $paymentErrors)) ?>
+          <?php
+            $rzpKeyId = trim((string) ($paySettings['razorpay_key_id'] ?? ''));
+            $rzpPageUrl = trim((string) ($paySettings['razorpay_page_url'] ?? ''));
+            $rzpOrder = $rzpKeyId !== '' ? create_razorpay_order($bookingFee, $confirmedBooking['reference_code'], $paySettings) : ['ok' => false, 'order_id' => ''];
+            $rzpOrderId = (string) ($rzpOrder['order_id'] ?? '');
+            $rzpPrefillPhone = preg_replace('/\D/', '', (string) ($confirmedBooking['phone'] ?? ''));
+            if (strlen($rzpPrefillPhone) > 10) {
+                $rzpPrefillPhone = substr($rzpPrefillPhone, -10);
+            }
+          ?>
+          <div class="confirmation-card" style="text-align:left; padding:0; overflow:hidden;">
+            <div class="rzp-gateway-header">
+              <div style="display:flex; align-items:center; gap:0.75rem;">
+                <span class="rzp-logo-mark" aria-hidden="true">R</span>
+                <div>
+                  <strong style="display:block; color:#ffffff; font-size:1.05rem;">Razorpay Payment · <?= h($clinic['name']) ?></strong>
+                  <small style="color:rgba(255,255,255,0.78);">New Patient Consultation Fee · Ref: <?= h($confirmedBooking['reference_code']) ?></small>
+                </div>
               </div>
-            <?php endif; ?>
-
-            <div class="summary-list" style="margin-bottom:1.25rem;">
-              <div><span><?= h(t('Patient Name')) ?></span><strong><?= h($confirmedBooking['patient_name']) ?></strong></div>
-              <div><span><?= h(t('Patient Type')) ?></span><strong><?= h(t($confirmedBooking['visit_type'])) ?></strong></div>
-              <div><span><?= h(t('Treatment')) ?></span><strong><?= h($confirmedBooking['service']) ?></strong></div>
-              <div><span><?= h(t('Consultation Fee')) ?></span><strong style="color:var(--primary); font-size:1.05rem;">₹<?= number_format($bookingFee) ?></strong></div>
+              <div style="text-align:right;">
+                <span style="display:block; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:rgba(255,255,255,0.75);">Amount Payable</span>
+                <strong style="font-size:1.45rem; color:#ffffff;">₹<?= number_format($bookingFee) ?></strong>
+              </div>
             </div>
 
-            <div class="payment-method-box" id="consultationPaymentBox">
-              <label style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:0.6rem; color:var(--primary);">
-                <?= h(t('Select Payment Method')) ?>
-              </label>
+            <div style="padding:1.4rem 1.5rem 1.6rem;">
+              <p style="margin:0 0 1rem; color:var(--muted);">
+                Appointment saved for <strong><?= h($confirmedBooking['patient_name']) ?></strong>
+                (<?= h(date('D, M j, Y', strtotime($confirmedBooking['preferred_date']))) ?> · <?= h($confirmedBooking['preferred_time']) ?>).
+                Complete your ₹<?= number_format($bookingFee) ?> consultation fee payment below.
+              </p>
 
-              <div class="payment-method-tabs" role="tablist" aria-label="Payment Methods">
-                <button type="button" class="payment-method-tab is-active" data-pay-tab="upi">UPI / QR Code</button>
-                <button type="button" class="payment-method-tab" data-pay-tab="card">Card</button>
-                <button type="button" class="payment-method-tab" data-pay-tab="netbanking">NetBanking</button>
-                <button type="button" class="payment-method-tab" data-pay-tab="clinic">Pay at Clinic</button>
+              <?php if (!empty($paymentErrors)): ?>
+                <div class="alert alert-error" role="alert">
+                  <?= h(implode(' ', $paymentErrors)) ?>
+                </div>
+              <?php endif; ?>
+
+              <div class="summary-list" style="margin-bottom:1.2rem;">
+                <div><span><?= h(t('Patient Name')) ?></span><strong><?= h($confirmedBooking['patient_name']) ?></strong></div>
+                <div><span><?= h(t('Patient Type')) ?></span><strong><?= h(t($confirmedBooking['visit_type'])) ?></strong></div>
+                <div><span><?= h(t('Treatment')) ?></span><strong><?= h($confirmedBooking['service']) ?></strong></div>
+                <div><span><?= h(t('Consultation Fee')) ?></span><strong style="color:#072654; font-size:1.05rem;">₹<?= number_format($bookingFee) ?></strong></div>
               </div>
 
-              <!-- UPI / QR Panel -->
-              <form method="POST" action="book.php" class="payment-tab-panel is-active" data-pay-panel="upi">
-                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
-                <input type="hidden" name="action" value="complete_consultation_payment" />
-                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
-                <input type="hidden" name="payment_method" value="UPI / QR Code" />
+              <?php if ($rzpKeyId !== ''): ?>
+                <div class="rzp-live-launch-box">
+                  <div>
+                    <strong style="display:block; color:#072654; margin-bottom:0.25rem;">Razorpay Secure Checkout Opening...</strong>
+                    <span style="font-size:0.86rem; color:var(--muted);">Supports UPI (GPay, PhonePe, Paytm), Cards, NetBanking &amp; Wallets via Razorpay.</span>
+                  </div>
+                  <button
+                    type="button"
+                    id="launchRazorpayBtn"
+                    class="btn btn-full rzp-pay-btn"
+                    data-rzp-key="<?= h($rzpKeyId) ?>"
+                    data-rzp-amount="<?= $bookingFee * 100 ?>"
+                    data-rzp-order="<?= h($rzpOrderId) ?>"
+                    data-rzp-clinic="<?= h($clinic['name']) ?>"
+                    data-rzp-desc="New Patient Consultation Fee (<?= h($confirmedBooking['reference_code']) ?>)"
+                    data-rzp-name="<?= h((string) $confirmedBooking['patient_name']) ?>"
+                    data-rzp-email="<?= h((string) $confirmedBooking['email']) ?>"
+                    data-rzp-contact="<?= h($rzpPrefillPhone) ?>"
+                    data-rzp-ref="<?= h((string) $confirmedBooking['reference_code']) ?>"
+                  >
+                    Pay ₹<?= number_format($bookingFee) ?> Now with Razorpay →
+                  </button>
+                </div>
 
-                <div class="payment-upi-box">
-                  <div class="payment-qr-wrap">
-                    <img
-                      src="<?= h($qrImgUrl) ?>"
-                      alt="Scan UPI QR to pay ₹<?= $bookingFee ?>"
-                      style="width:170px; height:170px; border-radius:10px; border:1px solid var(--border); background:#ffffff; padding:6px;"
-                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
-                    />
-                    <div class="payment-qr-fallback" style="display:none;">
-                      <strong>UPI PAY</strong>
-                      <span>₹<?= number_format($bookingFee) ?></span>
-                      <small><?= h($upiId) ?></small>
+                <form id="razorpayVerifyForm" method="POST" action="book.php" style="display:none;">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="complete_consultation_payment" />
+                  <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                  <input type="hidden" name="razorpay_checkout" value="1" />
+                  <input type="hidden" name="razorpay_payment_id" id="rzpPaymentIdField" value="" />
+                  <input type="hidden" name="razorpay_order_id" id="rzpOrderIdField" value="" />
+                  <input type="hidden" name="razorpay_signature" id="rzpSignatureField" value="" />
+                </form>
+                <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+              <?php elseif ($rzpPageUrl !== ''): ?>
+                <?php
+                  $sep = str_contains($rzpPageUrl, '?') ? '&' : '?';
+                  $rzpHostedUrl = $rzpPageUrl . $sep . http_build_query([
+                      'name' => (string) $confirmedBooking['patient_name'],
+                      'email' => (string) $confirmedBooking['email'],
+                      'phone' => $rzpPrefillPhone,
+                  ]);
+                ?>
+                <div class="rzp-live-launch-box" data-auto-open-rzp-url="<?= h($rzpHostedUrl) ?>">
+                  <div>
+                    <strong style="display:block; color:#072654; margin-bottom:0.25rem;">Razorpay Payment Page Ready</strong>
+                    <span style="font-size:0.86rem; color:var(--muted);">Click below to pay ₹<?= number_format($bookingFee) ?> on our official Razorpay Payment Page, then confirm your payment ID below.</span>
+                  </div>
+                  <a href="<?= h($rzpHostedUrl) ?>" target="_blank" rel="noopener" class="btn btn-full rzp-pay-btn">
+                    Open Razorpay Payment Page (₹<?= number_format($bookingFee) ?>) ↗
+                  </a>
+                </div>
+              <?php endif; ?>
+
+              <div class="payment-method-box" id="consultationPaymentBox">
+                <label style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:0.6rem; color:#072654;">
+                  <?= $rzpKeyId !== '' ? 'Or choose an alternative payment method:' : h(t('Choose Razorpay Payment Method')) ?>
+                </label>
+
+                <div class="payment-method-tabs" role="tablist" aria-label="Payment Methods">
+                  <button type="button" class="payment-method-tab is-active" data-pay-tab="upi">UPI / QR Code</button>
+                  <button type="button" class="payment-method-tab" data-pay-tab="card">Card</button>
+                  <button type="button" class="payment-method-tab" data-pay-tab="netbanking">NetBanking</button>
+                  <button type="button" class="payment-method-tab" data-pay-tab="clinic">Pay at Clinic</button>
+                </div>
+
+                <!-- UPI / QR Panel -->
+                <form method="POST" action="book.php" class="payment-tab-panel is-active" data-pay-panel="upi">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="complete_consultation_payment" />
+                  <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                  <input type="hidden" name="payment_method" value="UPI / QR Code" />
+
+                  <div class="payment-upi-box">
+                    <div class="payment-qr-wrap">
+                      <img
+                        src="<?= h($qrImgUrl) ?>"
+                        alt="Scan UPI QR to pay ₹<?= $bookingFee ?>"
+                        style="width:170px; height:170px; border-radius:10px; border:1px solid var(--border); background:#ffffff; padding:6px;"
+                        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                      />
+                      <div class="payment-qr-fallback" style="display:none;">
+                        <strong>UPI PAY</strong>
+                        <span>₹<?= number_format($bookingFee) ?></span>
+                        <small><?= h($upiId) ?></small>
+                      </div>
+                    </div>
+                    <div style="flex:1; min-width:220px;">
+                      <strong style="display:block; margin-bottom:0.35rem;">Scan QR with GPay, PhonePe, Paytm or BHIM</strong>
+                      <p style="margin:0 0 0.65rem; font-size:0.88rem; color:var(--muted);">
+                        UPI ID: <strong id="clinicUpiIdText"><?= h($upiId) ?></strong>
+                        <button type="button" id="copyUpiIdBtn" class="btn btn-outline btn-sm" style="margin-left:0.4rem; height:26px; padding:0 0.55rem; font-size:0.75rem;">Copy</button>
+                      </p>
+                      <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+                        <a href="<?= h($upiDeepLink) ?>" class="btn btn-outline btn-sm">Open UPI App (₹<?= number_format($bookingFee) ?>) ↗</a>
+                      </div>
+                      <div class="form-field" style="margin-bottom:0.75rem;">
+                        <label for="upi_utr" style="font-size:0.82rem;">Razorpay Payment ID / UPI UTR (Optional)</label>
+                        <input type="text" id="upi_utr" name="upi_utr" class="form-control" placeholder="e.g. pay_Px92... or 436120984512" />
+                      </div>
+                      <button type="submit" class="btn btn-full rzp-pay-btn">Pay ₹<?= number_format($bookingFee) ?> via Razorpay UPI ✓</button>
                     </div>
                   </div>
-                  <div style="flex:1; min-width:220px;">
-                    <strong style="display:block; margin-bottom:0.35rem;">Scan QR with GPay, PhonePe, Paytm or BHIM</strong>
-                    <p style="margin:0 0 0.65rem; font-size:0.88rem; color:var(--muted);">
-                      UPI ID: <strong id="clinicUpiIdText"><?= h($upiId) ?></strong>
-                      <button type="button" id="copyUpiIdBtn" class="btn btn-outline btn-sm" style="margin-left:0.4rem; height:26px; padding:0 0.55rem; font-size:0.75rem;">Copy</button>
-                    </p>
-                    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
-                      <a href="<?= h($upiDeepLink) ?>" class="btn btn-outline btn-sm">Open UPI App (₹<?= number_format($bookingFee) ?>) ↗</a>
+                </form>
+
+                <!-- Debit / Credit Card Panel -->
+                <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="card">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="complete_consultation_payment" />
+                  <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                  <input type="hidden" name="payment_method" value="Debit / Credit Card" />
+
+                  <div class="form-grid" style="margin-bottom:0.85rem;">
+                    <div class="form-field full">
+                      <label for="card_holder">Cardholder Name *</label>
+                      <input type="text" id="card_holder" name="card_holder" class="form-control" required placeholder="Name on card" value="<?= h((string) $confirmedBooking['patient_name']) ?>" />
                     </div>
-                    <div class="form-field" style="margin-bottom:0.75rem;">
-                      <label for="upi_utr" style="font-size:0.82rem;">UPI Transaction / UTR ID (Optional)</label>
-                      <input type="text" id="upi_utr" name="upi_utr" class="form-control" placeholder="e.g. 436120984512" />
+                    <div class="form-field full">
+                      <label for="card_number">Card Number *</label>
+                      <input type="text" id="card_number" name="card_number" class="form-control" required inputmode="numeric" maxlength="19" placeholder="XXXX XXXX XXXX 4242" />
                     </div>
-                    <button type="submit" class="btn btn-primary btn-full">Confirm ₹<?= number_format($bookingFee) ?> UPI Payment ✓</button>
+                    <div class="form-field">
+                      <label for="card_expiry">Expiry (MM/YY) *</label>
+                      <input type="text" id="card_expiry" name="card_expiry" class="form-control" required maxlength="5" placeholder="08/29" />
+                    </div>
+                    <div class="form-field">
+                      <label for="card_cvv">CVV *</label>
+                      <input type="password" id="card_cvv" name="card_cvv" class="form-control" required inputmode="numeric" maxlength="4" placeholder="***" />
+                    </div>
                   </div>
-                </div>
-              </form>
+                  <button type="submit" class="btn btn-full rzp-pay-btn">Pay ₹<?= number_format($bookingFee) ?> via Razorpay Card ✓</button>
+                </form>
 
-              <!-- Debit / Credit Card Panel -->
-              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="card">
-                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
-                <input type="hidden" name="action" value="complete_consultation_payment" />
-                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
-                <input type="hidden" name="payment_method" value="Debit / Credit Card" />
+                <!-- NetBanking Panel -->
+                <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="netbanking">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="complete_consultation_payment" />
+                  <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                  <input type="hidden" name="payment_method" value="NetBanking" />
 
-                <div class="form-grid" style="margin-bottom:0.85rem;">
-                  <div class="form-field full">
-                    <label for="card_holder">Cardholder Name *</label>
-                    <input type="text" id="card_holder" name="card_holder" class="form-control" required placeholder="Name on card" value="<?= h((string) $confirmedBooking['patient_name']) ?>" />
+                  <div class="form-field" style="margin-bottom:0.85rem;">
+                    <label for="bank_name">Choose Your Bank *</label>
+                    <select id="bank_name" name="bank_name" class="form-control" required>
+                      <option value="SBI">State Bank of India (SBI)</option>
+                      <option value="HDFC">HDFC Bank</option>
+                      <option value="ICICI">ICICI Bank</option>
+                      <option value="Axis">Axis Bank</option>
+                      <option value="Kotak">Kotak Mahindra Bank</option>
+                      <option value="BOB">Bank of Baroda</option>
+                      <option value="Other Bank">Other Indian Bank</option>
+                    </select>
                   </div>
-                  <div class="form-field full">
-                    <label for="card_number">Card Number *</label>
-                    <input type="text" id="card_number" name="card_number" class="form-control" required inputmode="numeric" maxlength="19" placeholder="XXXX XXXX XXXX 4242" />
-                  </div>
-                  <div class="form-field">
-                    <label for="card_expiry">Expiry (MM/YY) *</label>
-                    <input type="text" id="card_expiry" name="card_expiry" class="form-control" required maxlength="5" placeholder="08/29" />
-                  </div>
-                  <div class="form-field">
-                    <label for="card_cvv">CVV *</label>
-                    <input type="password" id="card_cvv" name="card_cvv" class="form-control" required inputmode="numeric" maxlength="4" placeholder="***" />
-                  </div>
-                </div>
-                <button type="submit" class="btn btn-primary btn-full">Pay ₹<?= number_format($bookingFee) ?> via Card ✓</button>
-              </form>
+                  <button type="submit" class="btn btn-full rzp-pay-btn">Pay ₹<?= number_format($bookingFee) ?> via Razorpay NetBanking ✓</button>
+                </form>
 
-              <!-- NetBanking Panel -->
-              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="netbanking">
-                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
-                <input type="hidden" name="action" value="complete_consultation_payment" />
-                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
-                <input type="hidden" name="payment_method" value="NetBanking" />
+                <!-- Pay at Clinic Desk Panel -->
+                <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="clinic">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="complete_consultation_payment" />
+                  <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                  <input type="hidden" name="payment_method" value="Pay at Clinic Desk" />
 
-                <div class="form-field" style="margin-bottom:0.85rem;">
-                  <label for="bank_name">Choose Your Bank *</label>
-                  <select id="bank_name" name="bank_name" class="form-control" required>
-                    <option value="SBI">State Bank of India (SBI)</option>
-                    <option value="HDFC">HDFC Bank</option>
-                    <option value="ICICI">ICICI Bank</option>
-                    <option value="Axis">Axis Bank</option>
-                    <option value="Kotak">Kotak Mahindra Bank</option>
-                    <option value="BOB">Bank of Baroda</option>
-                    <option value="Other Bank">Other Indian Bank</option>
-                  </select>
-                </div>
-                <button type="submit" class="btn btn-primary btn-full">Pay ₹<?= number_format($bookingFee) ?> via NetBanking ✓</button>
-              </form>
-
-              <!-- Pay at Clinic Desk Panel -->
-              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="clinic">
-                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
-                <input type="hidden" name="action" value="complete_consultation_payment" />
-                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
-                <input type="hidden" name="payment_method" value="Pay at Clinic Desk" />
-
-                <p style="margin:0 0 0.9rem; font-size:0.9rem; color:var(--muted);">
-                  Reserve your slot now and pay the <strong>₹<?= number_format($bookingFee) ?></strong> new patient consultation fee by Cash, UPI, or Card directly at the clinic reception desk.
-                </p>
-                <button type="submit" class="btn btn-gold btn-full">Confirm &amp; Pay ₹<?= number_format($bookingFee) ?> at Clinic Desk ✓</button>
-              </form>
+                  <p style="margin:0 0 0.9rem; font-size:0.9rem; color:var(--muted);">
+                    Reserve your slot now and pay the <strong>₹<?= number_format($bookingFee) ?></strong> new patient consultation fee by Cash, UPI, or Card directly at the clinic reception desk.
+                  </p>
+                  <button type="submit" class="btn btn-gold btn-full">Confirm &amp; Pay ₹<?= number_format($bookingFee) ?> at Clinic Desk ✓</button>
+                </form>
+              </div>
             </div>
           </div>
         <?php else: ?>
@@ -489,7 +584,7 @@ require_once __DIR__ . '/includes/header.php';
                     <strong>New Patient Consultation Fee: ₹<?= number_format($consultFeeAmount) ?></strong>
                     <span>
                       <?= $visitType === 'New Patient'
-                        ? 'After you click Book & Proceed to Payment, UPI QR / Card / NetBanking / Pay at Clinic options will open immediately.'
+                        ? 'After you click Book Appointment & Open Razorpay, the Razorpay payment page will open immediately.'
                         : 'No new-patient consultation fee required for Returning / Emergency visits.' ?>
                     </span>
                   </div>
@@ -498,7 +593,7 @@ require_once __DIR__ . '/includes/header.php';
 
               <div class="form-field full">
                 <button type="submit" id="bookSubmitBtn" class="btn btn-primary btn-full">
-                  <?= ($consultFeeEnabled && $visitType === 'New Patient') ? h(t('Book Appointment & Open Payment (₹' . number_format($consultFeeAmount) . ') →')) : h(t('Request Appointment')) ?>
+                  <?= ($consultFeeEnabled && $visitType === 'New Patient') ? h(t('Book Appointment & Open Razorpay (₹' . number_format($consultFeeAmount) . ') →')) : h(t('Request Appointment')) ?>
                 </button>
               </div>
             </div>

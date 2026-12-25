@@ -431,6 +431,9 @@ function get_consultation_payment_settings(): array
         'new_patient_fee' => 300,
         'upi_id' => '9028614191@upi',
         'upi_name' => "Dr. Ketan's Advanced Dental Clinic",
+        'razorpay_key_id' => trim((string) (getenv('RAZORPAY_KEY_ID') ?: '')),
+        'razorpay_key_secret' => trim((string) (getenv('RAZORPAY_KEY_SECRET') ?: '')),
+        'razorpay_page_url' => trim((string) (getenv('RAZORPAY_PAGE_URL') ?: '')),
     ];
 
     $pdo = get_db_connection();
@@ -462,12 +465,21 @@ function get_consultation_payment_settings(): array
  */
 function save_consultation_payment_settings(array $input): bool
 {
+    $existing = get_consultation_payment_settings();
     $fee = max(0, min(50000, (int) ($input['new_patient_fee'] ?? 300)));
+    $newSecret = trim((string) ($input['razorpay_key_secret'] ?? ''));
+    $rawPageUrl = trim((string) ($input['razorpay_page_url'] ?? ''));
+    if ($rawPageUrl !== '' && !preg_match('#^https?://#i', $rawPageUrl)) {
+        $rawPageUrl = 'https://' . ltrim($rawPageUrl, '/');
+    }
     $settings = [
         'enabled' => !empty($input['enabled']),
         'new_patient_fee' => $fee,
         'upi_id' => trim((string) ($input['upi_id'] ?? '9028614191@upi')) ?: '9028614191@upi',
         'upi_name' => trim((string) ($input['upi_name'] ?? "Dr. Ketan's Advanced Dental Clinic")) ?: "Dr. Ketan's Advanced Dental Clinic",
+        'razorpay_key_id' => trim((string) ($input['razorpay_key_id'] ?? '')),
+        'razorpay_key_secret' => $newSecret !== '' ? $newSecret : (string) ($existing['razorpay_key_secret'] ?? ''),
+        'razorpay_page_url' => $rawPageUrl,
     ];
 
     $jsonStr = json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
@@ -488,6 +500,63 @@ function save_consultation_payment_settings(array $input): bool
 
     $savedJson = write_json_records('payment-settings.json', $settings);
     return $savedDb || $savedJson;
+}
+
+/**
+ * Creates a Razorpay Order via REST API when both Key ID and Key Secret are configured.
+ */
+function create_razorpay_order(int $amountInr, string $receiptRef, array $paySettings): array
+{
+    $keyId = trim((string) ($paySettings['razorpay_key_id'] ?? ''));
+    $keySecret = trim((string) ($paySettings['razorpay_key_secret'] ?? ''));
+    if ($keyId === '' || $keySecret === '' || $amountInr <= 0 || !function_exists('curl_init')) {
+        return ['ok' => false, 'order_id' => ''];
+    }
+
+    $payload = json_encode([
+        'amount' => $amountInr * 100,
+        'currency' => 'INR',
+        'receipt' => substr($receiptRef, 0, 40),
+        'notes' => ['reference_code' => $receiptRef],
+    ]);
+
+    $ch = curl_init('https://api.razorpay.com/v1/orders');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_USERPWD => $keyId . ':' . $keySecret,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_TIMEOUT => 8,
+    ]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status >= 200 && $status < 300 && is_array($decoded) && !empty($decoded['id'])) {
+        return ['ok' => true, 'order_id' => (string) $decoded['id']];
+    }
+
+    return [
+        'ok' => false,
+        'order_id' => '',
+        'detail' => is_array($decoded) && !empty($decoded['error']['description'])
+            ? (string) $decoded['error']['description']
+            : 'Unable to create Razorpay order.',
+    ];
+}
+
+/**
+ * Verifies a Razorpay Checkout HMAC-SHA256 payment signature.
+ */
+function verify_razorpay_signature(string $orderId, string $paymentId, string $signature, string $keySecret): bool
+{
+    if ($orderId === '' || $paymentId === '' || $signature === '' || $keySecret === '') {
+        return false;
+    }
+    $expected = hash_hmac('sha256', $orderId . '|' . $paymentId, $keySecret);
+    return hash_equals($expected, $signature);
 }
 
 /**

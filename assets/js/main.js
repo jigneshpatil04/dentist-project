@@ -964,8 +964,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const descEl = consultFeeNotice.querySelector('span');
       if (isNewPatient) {
         if (titleEl) titleEl.textContent = `New Patient Consultation Fee: ₹${feeFormatted}`;
-        if (descEl) descEl.textContent = 'After you click Book Appointment & Open Payment, UPI QR / Card / NetBanking / Pay at Clinic options will open immediately.';
-        if (bookSubmitBtn) bookSubmitBtn.textContent = `Book Appointment & Open Payment (₹${feeFormatted}) →`;
+        if (descEl) descEl.textContent = 'After you click Book Appointment & Open Razorpay, the Razorpay payment page will open immediately.';
+        if (bookSubmitBtn) bookSubmitBtn.textContent = `Book Appointment & Open Razorpay (₹${feeFormatted}) →`;
       } else {
         if (titleEl) titleEl.textContent = 'Consultation Fee: Waived (₹0)';
         if (descEl) descEl.textContent = 'No new-patient consultation fee required for Returning / Emergency visits.';
@@ -976,8 +976,60 @@ document.addEventListener('DOMContentLoaded', () => {
     syncConsultFeeNotice();
   }
 
+  // Launch Razorpay Standard Checkout automatically when Razorpay Key ID is configured
+  const launchRazorpayBtn = document.getElementById('launchRazorpayBtn');
+  const razorpayVerifyForm = document.getElementById('razorpayVerifyForm');
+  if (launchRazorpayBtn && razorpayVerifyForm) {
+    const openRazorpayCheckout = () => {
+      if (typeof window.Razorpay !== 'function') return;
+      const ds = launchRazorpayBtn.dataset;
+      const options = {
+        key: ds.rzpKey || '',
+        amount: Number(ds.rzpAmount || 0),
+        currency: 'INR',
+        name: ds.rzpClinic || "Dr. Ketan's Advanced Dental Clinic",
+        description: ds.rzpDesc || 'New Patient Consultation Fee',
+        prefill: {
+          name: ds.rzpName || '',
+          email: ds.rzpEmail || '',
+          contact: ds.rzpContact || '',
+        },
+        notes: {
+          reference_code: ds.rzpRef || '',
+        },
+        theme: {
+          color: '#072654',
+        },
+        handler: (response) => {
+          const payIdInput = document.getElementById('rzpPaymentIdField');
+          const orderIdInput = document.getElementById('rzpOrderIdField');
+          const sigInput = document.getElementById('rzpSignatureField');
+          if (payIdInput) payIdInput.value = response.razorpay_payment_id || '';
+          if (orderIdInput) orderIdInput.value = response.razorpay_order_id || '';
+          if (sigInput) sigInput.value = response.razorpay_signature || '';
+          razorpayVerifyForm.submit();
+        },
+      };
+      if (ds.rzpOrder) {
+        options.order_id = ds.rzpOrder;
+      }
+      try {
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } catch (_) {}
+    };
+
+    launchRazorpayBtn.addEventListener('click', openRazorpayCheckout);
+    setTimeout(openRazorpayCheckout, 300);
+  }
+
+  // Scroll payment box smoothly into view right after booking a New Patient appointment
   const payBox = document.getElementById('consultationPaymentBox');
   if (payBox) {
+    const cardWrap = payBox.closest('.confirmation-card');
+    if (cardWrap) {
+      cardWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     const payTabs = payBox.querySelectorAll('[data-pay-tab]');
     const payPanels = payBox.querySelectorAll('[data-pay-panel]');
     payTabs.forEach((tab) => {
