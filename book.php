@@ -472,7 +472,7 @@ require_once __DIR__ . '/includes/header.php';
             </div>
           <?php endif; ?>
 
-          <form method="POST" action="book.php" novalidate>
+          <form method="POST" action="book.php" class="appointment-booking-form" novalidate>
             <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
 
             <div class="form-grid">

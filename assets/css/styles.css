@@ -1145,6 +1145,17 @@ p {
   background: #ffffff;
 }
 
+.appointment-booking-form .form-control {
+  border: 1px solid #767676;
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.appointment-booking-form .form-control:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(15, 61, 62, 0.12);
+}
+
 .slot-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
