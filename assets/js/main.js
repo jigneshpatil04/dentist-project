@@ -168,14 +168,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 5. Default Minimum Date on Appointment Date Picker
+  // 5. Default Minimum Date on Appointment Date Picker (Today's Date)
   const dateInput = document.getElementById('preferred_date');
   if (dateInput && !dateInput.value) {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const yyyy = tomorrow.getFullYear();
-    const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
-    const dd = String(tomorrow.getDate()).padStart(2, '0');
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
     dateInput.value = `${yyyy}-${mm}-${dd}`;
   }
 

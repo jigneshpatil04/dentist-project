@@ -44,7 +44,7 @@ $selectedDoctor = trim((string) ($_GET['doctor'] ?? ($_POST['doctor'] ?? 'Any Av
 $visitType = trim((string) ($_POST['visit_type'] ?? 'New Patient'));
 $gender = trim((string) ($_POST['gender'] ?? ''));
 $preferredTime = trim((string) ($_POST['preferred_time'] ?? $timeSlots[1]));
-$preferredDate = trim((string) ($_POST['preferred_date'] ?? ''));
+$preferredDate = trim((string) ($_POST['preferred_date'] ?? date('Y-m-d')));
 $preferredLang = normalize_appointment_lang((string) ($_POST['preferred_lang'] ?? ($_GET['preferred_lang'] ?? $siteLang)));
 
 $errors = [];
@@ -447,12 +447,6 @@ require_once __DIR__ . '/includes/header.php';
               <?php $bookedLangLabel = $supportedLanguages[$confirmedBooking['preferred_lang'] ?? 'en'] ?? 'English'; ?>
               <div><span><?= h(t('WhatsApp Language')) ?></span><strong><?= h($bookedLangLabel) ?></strong></div>
               <div><span><?= h(t('Status')) ?></span><strong><?= h(t($confirmedBooking['status'])) ?></strong></div>
-            </div>
-
-            <div class="hero-actions no-print" style="margin-bottom:0;">
-              <button type="button" onclick="window.print()" class="btn btn-primary"><?= h(t('Print Receipt / Confirmation')) ?></button>
-              <a href="queue.php" class="btn btn-outline"><?= h(t('View Live Queue')) ?></a>
-              <a href="book.php" class="btn btn-outline"><?= h(t('Book Another Visit')) ?></a>
             </div>
           </div>
         <?php endif; ?>
