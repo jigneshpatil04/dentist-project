@@ -897,6 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const lqNextName = document.getElementById('lqNextName');
           const lqCounts = document.getElementById('lqCounts');
           const lqList = document.getElementById('lqListContainer');
+          const lqTokenCountBadge = document.getElementById('lqTokenCountBadge');
 
           if (lqServingToken) lqServingToken.textContent = servingLabel;
           if (lqServingName) {
@@ -911,6 +912,9 @@ document.addEventListener('DOMContentLoaded', () => {
               : 'No waiting tokens right now';
           }
           if (lqCounts) lqCounts.textContent = `${data.waiting_count || 0} / ${data.completed_count || 0}`;
+          if (lqTokenCountBadge && Array.isArray(data.items)) {
+            lqTokenCountBadge.textContent = `${data.items.length} Confirmed Tokens`;
+          }
 
           if (lqList && Array.isArray(data.items)) {
             if (data.items.length === 0) {

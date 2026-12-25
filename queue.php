@@ -101,7 +101,7 @@ require_once __DIR__ . '/includes/header.php';
     <div class="card-panel" style="margin-top:1.75rem; padding:1.25rem 1.4rem;">
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:1rem;">
         <h2 style="margin:0; font-size:1.25rem;"><?= h(t('Today\'s Queue Schedule')) ?></h2>
-        <span class="tag"><?= count($queue['items']) ?> <?= h(t('Confirmed Tokens')) ?></span>
+        <span id="lqTokenCountBadge" class="tag"><?= count($queue['items']) ?> <?= h(t('Confirmed Tokens')) ?></span>
       </div>
 
       <div id="lqListContainer">

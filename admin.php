@@ -98,6 +98,78 @@ $resolveReturnUrl = static function (string $fallback = 'appointments') use ($al
     return 'admin.php?page=' . $rp;
 };
 
+$sendQueueWhatsapp = static function (array $appt, string $message) use ($clinic, $countryCode, $waMode, $bridgeUrl, $waSettings): array {
+    $waPhone = format_whatsapp_phone((string) ($appt['phone'] ?? ''), $countryCode);
+    if ($waPhone === '') {
+        return ['ok' => false, 'phone' => '', 'provider' => 'WhatsApp', 'detail' => 'Missing or invalid patient phone number.', 'web_url' => ''];
+    }
+    $encoded = rawurlencode($message);
+    $webUrl = "https://web.whatsapp.com/send?phone={$waPhone}&text={$encoded}";
+    $apiResult = null;
+    if (is_whatsapp_api_mode($waMode)) {
+        $apiResult = send_whatsapp_via_api($waPhone, $message, $waSettings);
+    } else {
+        $localBridge = get_local_bridge_status($bridgeUrl);
+        if (!empty($localBridge['running']) && ($localBridge['status'] ?? '') === 'ready') {
+            $apiResult = send_whatsapp_via_api($waPhone, $message, array_merge($waSettings, ['mode' => 'local_bridge']));
+        }
+    }
+    return [
+        'ok' => ($apiResult !== null && !empty($apiResult['ok'])),
+        'phone' => $waPhone,
+        'provider' => (string) ($apiResult['provider'] ?? 'WhatsApp'),
+        'detail' => (string) ($apiResult['detail'] ?? 'Configure WhatsApp API Key or Local QR Scanner to auto-send in background.'),
+        'web_url' => $webUrl,
+    ];
+};
+
+$buildQueueCallSessionPayload = static function (array $callRes) use ($clinic, $sendQueueWhatsapp): array {
+    if (empty($callRes['ok']) || empty($callRes['serving'])) {
+        return [
+            'ok' => false,
+            'summary' => (string) ($callRes['detail'] ?? 'No patient found to call.'),
+        ];
+    }
+    $serving = $callRes['serving'];
+    $nextWaiting = $callRes['next_waiting'] ?? null;
+    $nowMsg = build_queue_now_serving_whatsapp_message($serving, $clinic);
+    $nowSend = $sendQueueWhatsapp($serving, $nowMsg);
+
+    $nextSend = null;
+    if (is_array($nextWaiting) && !empty($nextWaiting['reference_code'])) {
+        $nextMsg = build_queue_approaching_whatsapp_message($nextWaiting, $serving, $clinic);
+        $nextSend = $sendQueueWhatsapp($nextWaiting, $nextMsg);
+    }
+
+    return [
+        'ok' => true,
+        'token_number' => (int) ($serving['token_number'] ?? 0),
+        'patient_name' => (string) ($serving['patient_name'] ?? 'Patient'),
+        'summary' => 'Now Serving Token #' . (int) ($serving['token_number'] ?? 0) . ' — ' . (string) ($serving['patient_name'] ?? 'Patient'),
+        'now_send' => $nowSend,
+        'now_message' => $nowMsg,
+        'next_patient' => is_array($nextWaiting) ? ('Token #' . (int) ($nextWaiting['token_number'] ?? 0) . ' — ' . (string) ($nextWaiting['patient_name'] ?? '')) : '',
+        'next_send' => $nextSend,
+    ];
+};
+
+$autoAdvanceTodayQueue = static function (?array $completedAppt, ?string $explicitDate = null) use ($buildQueueCallSessionPayload): ?array {
+    $today = date('Y-m-d');
+    $targetDate = $explicitDate ?? trim((string) ($completedAppt['token_date'] ?? $completedAppt['preferred_date'] ?? ''));
+    if ($targetDate === '' || $targetDate !== $today) {
+        return null;
+    }
+    if ($completedAppt !== null && (int) ($completedAppt['token_number'] ?? 0) <= 0) {
+        return null;
+    }
+    $queue = get_live_queue_for_date($targetDate);
+    if ($queue['now_serving'] !== null || $queue['next_waiting'] === null) {
+        return null;
+    }
+    $callRes = advance_live_queue($targetDate);
+    return $buildQueueCallSessionPayload($callRes);
+};
+
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescription_pdf') {
     $ref = trim((string) ($_POST['reference_code'] ?? ''));
     $appt = $ref !== '' ? get_appointment_by_reference($ref) : null;
@@ -137,6 +209,11 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'send_prescri
         if ($markCompleted && ($appt['status'] ?? '') !== 'Completed') {
             update_appointment_details($ref, 'Completed');
             $appt['status'] = 'Completed';
+            $appt['queue_status'] = 'done';
+            $autoQueuePayload = $autoAdvanceTodayQueue($appt);
+            if ($autoQueuePayload !== null) {
+                $_SESSION['last_queue_result'] = $autoQueuePayload;
+            }
         }
 
         $waPhone = format_whatsapp_phone((string) ($appt['phone'] ?? ''), $countryCode);
@@ -370,6 +447,10 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
                 'patient_name' => $completedAppt['patient_name'],
                 'service' => $completedAppt['service'],
             ];
+            $autoQueuePayload = $autoAdvanceTodayQueue($completedAppt);
+            if ($autoQueuePayload !== null) {
+                $_SESSION['last_queue_result'] = $autoQueuePayload;
+            }
         }
     } elseif ($updated && $newStatus === 'Confirmed') {
         $confirmedAppt = get_appointment_by_reference($ref);
@@ -424,71 +505,32 @@ if ($isLoggedIn && isset($_POST['action']) && in_array($_POST['action'], ['queue
         $qDate = date('Y-m-d', strtotime($qDate));
     }
 
-    $sendQueueWhatsapp = static function (array $appt, string $message) use ($clinic, $countryCode, $waMode, $bridgeUrl, $waSettings): array {
-        $waPhone = format_whatsapp_phone((string) ($appt['phone'] ?? ''), $countryCode);
-        if ($waPhone === '') {
-            return ['ok' => false, 'phone' => '', 'provider' => 'WhatsApp', 'detail' => 'Missing or invalid patient phone number.', 'web_url' => ''];
-        }
-        $encoded = rawurlencode($message);
-        $webUrl = "https://web.whatsapp.com/send?phone={$waPhone}&text={$encoded}";
-        $apiResult = null;
-        if (is_whatsapp_api_mode($waMode)) {
-            $apiResult = send_whatsapp_via_api($waPhone, $message, $waSettings);
-        } else {
-            $localBridge = get_local_bridge_status($bridgeUrl);
-            if (!empty($localBridge['running']) && ($localBridge['status'] ?? '') === 'ready') {
-                $apiResult = send_whatsapp_via_api($waPhone, $message, array_merge($waSettings, ['mode' => 'local_bridge']));
-            }
-        }
-        return [
-            'ok' => ($apiResult !== null && !empty($apiResult['ok'])),
-            'phone' => $waPhone,
-            'provider' => (string) ($apiResult['provider'] ?? 'WhatsApp'),
-            'detail' => (string) ($apiResult['detail'] ?? 'Configure WhatsApp API Key or Local QR Scanner to auto-send in background.'),
-            'web_url' => $webUrl,
-        ];
-    };
-
     if ($qAction === 'queue_complete_token') {
         $ref = trim((string) ($_POST['reference_code'] ?? ''));
         $doneOk = $ref !== '' ? complete_queue_token($ref) : false;
-        $_SESSION['last_queue_result'] = [
-            'ok' => $doneOk,
-            'summary' => $doneOk ? "Marked appointment {$ref} as completed in today's queue." : 'Could not update queue token.',
-        ];
+        if ($doneOk) {
+            $postQueue = get_live_queue_for_date($qDate);
+            if ($postQueue['now_serving'] === null && $postQueue['next_waiting'] !== null) {
+                $callRes = advance_live_queue($qDate);
+                $_SESSION['last_queue_result'] = $buildQueueCallSessionPayload($callRes);
+            } else {
+                $_SESSION['last_queue_result'] = [
+                    'ok' => true,
+                    'summary' => "Marked appointment {$ref} as completed in today's queue.",
+                ];
+            }
+        } else {
+            $_SESSION['last_queue_result'] = [
+                'ok' => false,
+                'summary' => 'Could not update queue token.',
+            ];
+        }
     } else {
         $callRes = $qAction === 'queue_advance_next'
             ? advance_live_queue($qDate)
             : call_queue_token(trim((string) ($_POST['reference_code'] ?? '')));
 
-        if (empty($callRes['ok']) || empty($callRes['serving'])) {
-            $_SESSION['last_queue_result'] = [
-                'ok' => false,
-                'summary' => (string) ($callRes['detail'] ?? 'No patient found to call.'),
-            ];
-        } else {
-            $serving = $callRes['serving'];
-            $nextWaiting = $callRes['next_waiting'] ?? null;
-            $nowMsg = build_queue_now_serving_whatsapp_message($serving, $clinic);
-            $nowSend = $sendQueueWhatsapp($serving, $nowMsg);
-
-            $nextSend = null;
-            if (is_array($nextWaiting) && !empty($nextWaiting['reference_code'])) {
-                $nextMsg = build_queue_approaching_whatsapp_message($nextWaiting, $serving, $clinic);
-                $nextSend = $sendQueueWhatsapp($nextWaiting, $nextMsg);
-            }
-
-            $_SESSION['last_queue_result'] = [
-                'ok' => true,
-                'token_number' => (int) ($serving['token_number'] ?? 0),
-                'patient_name' => (string) ($serving['patient_name'] ?? 'Patient'),
-                'summary' => 'Now Serving Token #' . (int) ($serving['token_number'] ?? 0) . ' — ' . (string) ($serving['patient_name'] ?? 'Patient'),
-                'now_send' => $nowSend,
-                'now_message' => $nowMsg,
-                'next_patient' => is_array($nextWaiting) ? ('Token #' . (int) ($nextWaiting['token_number'] ?? 0) . ' — ' . (string) ($nextWaiting['patient_name'] ?? '')) : '',
-                'next_send' => $nextSend,
-            ];
-        }
+        $_SESSION['last_queue_result'] = $buildQueueCallSessionPayload($callRes);
     }
 
     $targetPage = strtolower(trim((string) ($_POST['return_page'] ?? 'queue')));
@@ -1218,6 +1260,42 @@ require_once __DIR__ . '/includes/header.php';
           </div>
         </div>
 
+        <div style="margin:0 1.4rem 1rem; padding:0.85rem 1rem; border-radius:12px; background:var(--surface-tint); border:1px solid var(--border); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.85rem; font-size:0.9rem;">
+            <span class="queue-state-badge <?= $todayLiveQueue['now_serving'] !== null ? 'is-serving' : 'is-waiting' ?>">
+              <?= $todayLiveQueue['now_serving'] !== null ? ('Now Serving: Token #' . (int) $todayLiveQueue['now_serving']['token_number'] . ' (' . h((string) $todayLiveQueue['now_serving']['patient_name']) . ')') : 'Queue Idle Today' ?>
+            </span>
+            <span style="color:var(--muted);">
+              <?php if ($todayLiveQueue['next_waiting'] !== null): ?>
+                Next Up: <strong style="color:var(--text);">Token #<?= (int) $todayLiveQueue['next_waiting']['token_number'] ?></strong> (<?= h((string) $todayLiveQueue['next_waiting']['patient_name']) ?>)
+              <?php else: ?>
+                Waiting: <strong><?= count($todayLiveQueue['waiting_list']) ?></strong> · Completed Today: <strong><?= count($todayLiveQueue['completed_list']) ?></strong>
+              <?php endif; ?>
+            </span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
+            <?php if ($todayLiveQueue['next_waiting'] !== null): ?>
+              <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                <input type="hidden" name="action" value="queue_advance_next" />
+                <input type="hidden" name="return_page" value="appointments" />
+                <input type="hidden" name="queue_date" value="<?= h(date('Y-m-d')) ?>" />
+                <button type="submit" class="btn btn-primary btn-sm" style="background:#1a8f4c; border-color:#1a8f4c;">
+                  Call Token #<?= (int) $todayLiveQueue['next_waiting']['token_number'] ?> &amp; WhatsApp →
+                </button>
+              </form>
+            <?php elseif ($todayLiveQueue['now_serving'] !== null): ?>
+              <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                <input type="hidden" name="action" value="queue_complete_token" />
+                <input type="hidden" name="return_page" value="appointments" />
+                <input type="hidden" name="reference_code" value="<?= h((string) $todayLiveQueue['now_serving']['reference_code']) ?>" />
+                <input type="hidden" name="queue_date" value="<?= h(date('Y-m-d')) ?>" />
+                <button type="submit" class="btn btn-outline btn-sm">Complete Token #<?= (int) $todayLiveQueue['now_serving']['token_number'] ?> ✓</button>
+              </form>
+            <?php endif; ?>
+            <a href="admin.php?page=queue" class="btn btn-outline btn-sm">Live Queue →</a>
+          </div>
+        </div>
+
         <?php if ($driver === 'json' && getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== ''): ?>
           <div class="alert" style="margin:0 1.4rem 1rem; background:var(--warning-soft); border:1px solid #ead8aa; color:#6b4d12; font-size:0.88rem;">
             <strong>Render Free Storage Notice:</strong> Appointments are currently saved in temporary container JSON (`Storage: JSON`), which resets when Render sleeps or redeploys. Add a free <strong>Render PostgreSQL</strong> database (`DATABASE_URL` in Render Environment) so all appointments stay saved permanently.
@@ -1280,8 +1358,17 @@ require_once __DIR__ . '/includes/header.php';
                     <td>
                       <span class="admin-ref-code"><?= h($ref) ?></span>
                       <?php if (!empty($appt['token_number'])): ?>
-                        <div style="margin-top:0.35rem;">
+                        <?php
+                          $rowQStatus = (string) ($appt['queue_status'] ?? '');
+                          if (($appt['status'] ?? '') === 'Completed') {
+                              $rowQStatus = 'done';
+                          }
+                        ?>
+                        <div style="margin-top:0.35rem; display:flex; flex-wrap:wrap; gap:0.25rem; align-items:center;">
                           <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700;">Token #<?= (int) $appt['token_number'] ?></span>
+                          <?php if ($rowQStatus === 'serving'): ?>
+                            <span class="queue-state-badge is-serving" style="padding:0.15rem 0.5rem; font-size:0.72rem;">Serving</span>
+                          <?php endif; ?>
                         </div>
                       <?php endif; ?>
                     </td>
@@ -1324,12 +1411,12 @@ require_once __DIR__ . '/includes/header.php';
                     </td>
                     <td><span class="status-badge status-<?= h($appt['status']) ?>"><?= h(t((string) $appt['status'])) ?></span></td>
                     <td>
-                      <form id="<?= h($formId) ?>" method="POST" action="admin.php" class="js-appt-form admin-action-stack">
-                        <input type="hidden" name="action" value="update_status" />
-                        <input type="hidden" name="return_page" value="<?= h($currentAdminPage) ?>" />
-                        <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
-                        <input type="hidden" name="default_row_lang" value="<?= h($rowSelectedLang) ?>" />
-                        <div class="admin-action-row-status">
+                      <div class="admin-action-stack">
+                        <form id="<?= h($formId) ?>" method="POST" action="admin.php" class="js-appt-form admin-action-row-status">
+                          <input type="hidden" name="action" value="update_status" />
+                          <input type="hidden" name="return_page" value="<?= h($currentAdminPage) ?>" />
+                          <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                          <input type="hidden" name="default_row_lang" value="<?= h($rowSelectedLang) ?>" />
                           <select name="status" class="form-control js-appt-status">
                             <?php foreach (['Pending', 'Confirmed', 'Completed', 'Cancelled'] as $st): ?>
                               <option value="<?= h($st) ?>" <?= ($appt['status'] ?? '') === $st ? 'selected' : '' ?>><?= h(t($st)) ?></option>
@@ -1341,9 +1428,7 @@ require_once __DIR__ . '/includes/header.php';
                             <?php endforeach; ?>
                           </select>
                           <button type="submit" class="btn btn-primary btn-sm"><?= h(t('Save')) ?></button>
-                        </div>
 
-                        <div class="admin-action-row">
                           <?php if (($appt['status'] ?? '') !== 'Confirmed' && ($appt['status'] ?? '') !== 'Completed' && $waPhone !== ''): ?>
                             <button
                               type="submit"
@@ -1367,17 +1452,41 @@ require_once __DIR__ . '/includes/header.php';
                               <?= h(t('WhatsApp')) ?>
                             </button>
                           <?php endif; ?>
+                        </form>
 
-                          <?php if (($appt['status'] ?? '') === 'Confirmed' && !empty($appt['token_number']) && ($appt['queue_status'] ?? 'waiting') !== 'serving'): ?>
-                            <button
-                              type="submit"
-                              form="queue-call-<?= h($cleanRefId) ?>"
-                              class="btn btn-sm"
-                              style="background:#c89f65; color:#ffffff; border-color:#c89f65;"
-                              title="Call patient token now and forward direct WhatsApp turn message"
-                            >
-                              Call #<?= (int) $appt['token_number'] ?>
-                            </button>
+                        <div class="admin-action-row">
+                          <?php if (($appt['status'] ?? '') === 'Confirmed' && !empty($appt['token_number'])): ?>
+                            <?php if (($appt['queue_status'] ?? 'waiting') === 'serving'): ?>
+                              <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                                <input type="hidden" name="action" value="queue_complete_token" />
+                                <input type="hidden" name="return_page" value="appointments" />
+                                <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                                <input type="hidden" name="queue_date" value="<?= h((string) ($appt['token_date'] ?? $appt['preferred_date'] ?? date('Y-m-d'))) ?>" />
+                                <button
+                                  type="submit"
+                                  class="btn btn-sm"
+                                  style="background:#1a8f4c; color:#ffffff; border-color:#1a8f4c;"
+                                  title="Mark patient done and call next token on WhatsApp"
+                                >
+                                  Done ✓
+                                </button>
+                              </form>
+                            <?php else: ?>
+                              <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                                <input type="hidden" name="action" value="queue_call_token" />
+                                <input type="hidden" name="return_page" value="appointments" />
+                                <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                                <input type="hidden" name="queue_date" value="<?= h((string) ($appt['token_date'] ?? $appt['preferred_date'] ?? date('Y-m-d'))) ?>" />
+                                <button
+                                  type="submit"
+                                  class="btn btn-sm"
+                                  style="background:#c89f65; color:#ffffff; border-color:#c89f65;"
+                                  title="Call patient token now and forward direct WhatsApp turn message"
+                                >
+                                  Call #<?= (int) $appt['token_number'] ?>
+                                </button>
+                              </form>
+                            <?php endif; ?>
                           <?php endif; ?>
 
                           <button
@@ -1416,29 +1525,22 @@ require_once __DIR__ . '/includes/header.php';
                             </a>
                           <?php endif; ?>
 
-                          <button
-                            type="submit"
-                            form="<?= h($deleteFormId) ?>"
-                            class="btn btn-sm"
-                            style="background:var(--danger-soft); color:var(--danger); border-color:#ecc2c2;"
-                            title="Delete this appointment"
-                            onclick="return confirm('Delete appointment <?= h(addslashes($ref)) ?> for <?= h(addslashes((string) $appt['patient_name'])) ?>?');"
-                          >
-                            <?= h(t('Delete')) ?>
-                          </button>
+                          <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                            <input type="hidden" name="action" value="delete_appointment" />
+                            <input type="hidden" name="return_page" value="<?= h($currentAdminPage) ?>" />
+                            <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                            <button
+                              type="submit"
+                              class="btn btn-sm"
+                              style="background:var(--danger-soft); color:var(--danger); border-color:#ecc2c2;"
+                              title="Delete this appointment"
+                              onclick="return confirm('Delete appointment <?= h(addslashes($ref)) ?> for <?= h(addslashes((string) $appt['patient_name'])) ?>?');"
+                            >
+                              <?= h(t('Delete')) ?>
+                            </button>
+                          </form>
                         </div>
-                      </form>
-                      <form id="<?= h($deleteFormId) ?>" method="POST" action="admin.php" style="display:none;">
-                        <input type="hidden" name="action" value="delete_appointment" />
-                        <input type="hidden" name="return_page" value="<?= h($currentAdminPage) ?>" />
-                        <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
-                      </form>
-                      <form id="queue-call-<?= h($cleanRefId) ?>" method="POST" action="admin.php" style="display:none;">
-                        <input type="hidden" name="action" value="queue_call_token" />
-                        <input type="hidden" name="return_page" value="appointments" />
-                        <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
-                        <input type="hidden" name="queue_date" value="<?= h((string) ($appt['token_date'] ?? $appt['preferred_date'] ?? date('Y-m-d'))) ?>" />
-                      </form>
+                      </div>
                     </td>
                   </tr>
                 <?php endforeach; ?>
@@ -1601,7 +1703,7 @@ require_once __DIR__ . '/includes/header.php';
                             <input type="hidden" name="return_page" value="queue" />
                             <input type="hidden" name="reference_code" value="<?= h($qRef) ?>" />
                             <input type="hidden" name="queue_date" value="<?= h($selectedQueueDate) ?>" />
-                            <button type="submit" class="btn btn-outline btn-sm">Mark Done ✓</button>
+                            <button type="submit" class="btn btn-primary btn-sm" style="background:#1a8f4c; border-color:#1a8f4c;">Done &amp; Call Next ✓</button>
                           </form>
                         <?php endif; ?>
                       </div>

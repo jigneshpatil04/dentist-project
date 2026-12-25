@@ -7,6 +7,10 @@
 
 declare(strict_types=1);
 
+if (function_exists('date_default_timezone_set')) {
+    date_default_timezone_set('Asia/Kolkata');
+}
+
 $prodConfigFile = __DIR__ . DIRECTORY_SEPARATOR . 'production.php';
 if (is_file($prodConfigFile)) {
     require_once $prodConfigFile;
@@ -603,6 +607,12 @@ function update_appointment_details(
             } catch (Throwable $e) {
                 // Token columns unavailable under restricted DB permissions
             }
+        } elseif ($status === 'Completed') {
+            $fields[] = 'queue_status = :queue_status';
+            $params[':queue_status'] = 'done';
+        } elseif ($status === 'Pending' || $status === 'Cancelled') {
+            $fields[] = 'queue_status = :queue_status';
+            $params[':queue_status'] = 'waiting';
         }
 
         try {
@@ -662,6 +672,10 @@ function update_appointment_details(
             $item['token_number'] = $maxToken + 1;
             $item['token_date'] = $effectiveDate;
         }
+    } elseif ($status === 'Completed') {
+        $item['queue_status'] = 'done';
+    } elseif ($status === 'Pending' || $status === 'Cancelled') {
+        $item['queue_status'] = 'waiting';
     }
 
     $appointments[$targetIdx] = $item;
