@@ -43,7 +43,6 @@ $waSettings = get_whatsapp_settings();
 $countryCode = (string) ($waSettings['country_code'] ?? '91');
 $waMode = (string) ($waSettings['mode'] ?? 'local_bridge');
 $bridgeUrl = (string) ($waSettings['bridge_url'] ?? 'http://127.0.0.1:3001');
-$paySettings = get_consultation_payment_settings();
 
 if ($isLoggedIn && isset($_GET['wa_refresh']) && $_GET['wa_refresh'] === '1') {
     session_write_close();
@@ -429,26 +428,6 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'mark_fee_pai
         'message' => $paidOk
             ? "Marked consultation fee PAID for {$ref} (Receipt: {$receipt})."
             : 'Could not update payment status.',
-    ];
-    header('Location: ' . $resolveReturnUrl('appointments'));
-    exit;
-}
-
-if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_payment_settings') {
-    $savedPay = save_consultation_payment_settings([
-        'enabled' => !empty($_POST['consult_fee_enabled']),
-        'new_patient_fee' => (int) ($_POST['new_patient_fee'] ?? 300),
-        'upi_id' => (string) ($_POST['clinic_upi_id'] ?? '9028614191@upi'),
-        'upi_name' => (string) ($_POST['clinic_upi_name'] ?? $clinic['name']),
-        'razorpay_key_id' => (string) ($_POST['razorpay_key_id'] ?? ''),
-        'razorpay_key_secret' => (string) ($_POST['razorpay_key_secret'] ?? ''),
-        'razorpay_page_url' => (string) ($_POST['razorpay_page_url'] ?? ''),
-    ]);
-    $_SESSION['last_payment_notice'] = [
-        'ok' => $savedPay,
-        'message' => $savedPay
-            ? 'New patient consultation fee & Razorpay settings saved.'
-            : 'Could not save consultation fee settings.',
     ];
     header('Location: ' . $resolveReturnUrl('appointments'));
     exit;
@@ -1365,54 +1344,6 @@ require_once __DIR__ . '/includes/header.php';
             <a href="admin.php?page=queue" class="btn btn-outline btn-sm">Live Queue →</a>
           </div>
         </div>
-
-        <details style="margin:0 1.4rem 1rem; padding:0.75rem 1rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
-          <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;">
-            <span>
-              New Patient Consultation Fee:
-              <strong><?= !empty($paySettings['enabled']) ? ('₹' . number_format((int) ($paySettings['new_patient_fee'] ?? 300))) : 'Disabled' ?></strong>
-              · Gateway: <strong><?= !empty($paySettings['razorpay_key_id']) ? 'Razorpay Live/Test Checkout' : (!empty($paySettings['razorpay_page_url']) ? 'Razorpay Payment Page' : 'Razorpay / UPI Built-in') ?></strong>
-            </span>
-            <span style="font-size:0.8rem; color:var(--muted);">Edit Fee &amp; Razorpay Settings ▾</span>
-          </summary>
-          <form method="POST" action="admin.php" autocomplete="off" style="margin-top:0.85rem; display:grid; gap:0.75rem;">
-            <input type="hidden" name="action" value="save_payment_settings" />
-            <input type="hidden" name="return_page" value="appointments" />
-            <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
-              <div class="form-field" style="min-width:130px;">
-                <label for="newPatientFeeInput" style="font-size:0.8rem;">New Patient Fee (₹)</label>
-                <input type="number" id="newPatientFeeInput" name="new_patient_fee" min="0" max="50000" class="form-control" value="<?= (int) ($paySettings['new_patient_fee'] ?? 300) ?>" />
-              </div>
-              <div class="form-field" style="min-width:200px; flex:1;">
-                <label for="rzpKeyIdInput" style="font-size:0.8rem;">Razorpay Key ID (rzp_test_... or rzp_live_...)</label>
-                <input type="text" id="rzpKeyIdInput" name="razorpay_key_id" class="form-control" value="<?= h((string) ($paySettings['razorpay_key_id'] ?? '')) ?>" placeholder="rzp_live_xxxxxxxxxxxxxx" autocomplete="off" />
-              </div>
-              <div class="form-field" style="min-width:200px; flex:1;">
-                <label for="rzpKeySecretInput" style="font-size:0.8rem;">Razorpay Key Secret<?= !empty($paySettings['razorpay_key_secret']) ? ' (Saved — blank keeps current)' : '' ?></label>
-                <input type="password" id="rzpKeySecretInput" name="razorpay_key_secret" class="form-control" value="" placeholder="<?= !empty($paySettings['razorpay_key_secret']) ? 'Saved (leave blank to keep)' : 'Optional secret for order verification' ?>" autocomplete="new-password" />
-              </div>
-            </div>
-            <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
-              <div class="form-field" style="min-width:220px; flex:1;">
-                <label for="rzpPageUrlInput" style="font-size:0.8rem;">Razorpay Payment Page URL (Optional: https://rzp.io/...)</label>
-                <input type="url" id="rzpPageUrlInput" name="razorpay_page_url" class="form-control" value="<?= h((string) ($paySettings['razorpay_page_url'] ?? '')) ?>" placeholder="https://pages.razorpay.com/your-clinic" autocomplete="off" />
-              </div>
-              <div class="form-field" style="min-width:170px; flex:1;">
-                <label for="clinicUpiIdInput" style="font-size:0.8rem;">Clinic UPI ID (QR Fallback)</label>
-                <input type="text" id="clinicUpiIdInput" name="clinic_upi_id" class="form-control" value="<?= h((string) ($paySettings['upi_id'] ?? '9028614191@upi')) ?>" placeholder="9028614191@upi" />
-              </div>
-              <div class="form-field" style="min-width:180px; flex:1;">
-                <label for="clinicUpiNameInput" style="font-size:0.8rem;">Payee Name</label>
-                <input type="text" id="clinicUpiNameInput" name="clinic_upi_name" class="form-control" value="<?= h((string) ($paySettings['upi_name'] ?? $clinic['name'])) ?>" />
-              </div>
-              <label style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.84rem; font-weight:600; padding-bottom:0.5rem;">
-                <input type="checkbox" name="consult_fee_enabled" value="1" <?= !empty($paySettings['enabled']) ? 'checked' : '' ?> />
-                Collect for New Patients
-              </label>
-              <button type="submit" class="btn btn-primary btn-sm">Save Razorpay Settings</button>
-            </div>
-          </form>
-        </details>
 
         <?php if ($driver === 'json' && getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== ''): ?>
           <div class="alert" style="margin:0 1.4rem 1rem; background:var(--warning-soft); border:1px solid #ead8aa; color:#6b4d12; font-size:0.88rem;">

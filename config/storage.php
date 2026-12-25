@@ -16,6 +16,11 @@ if (is_file($prodConfigFile)) {
     require_once $prodConfigFile;
 }
 
+$razorpayConfigFile = __DIR__ . DIRECTORY_SEPARATOR . 'razorpay.php';
+if (is_file($razorpayConfigFile)) {
+    require_once $razorpayConfigFile;
+}
+
 if (!defined('DB_HOST')) {
     define('DB_HOST', getenv('LUMINA_DB_HOST') ?: '127.0.0.1');
 }
@@ -427,15 +432,17 @@ function generate_reference_code(): string
 function get_consultation_payment_settings(): array
 {
     $defaults = [
-        'enabled' => true,
-        'new_patient_fee' => 300,
-        'upi_id' => '9028614191@upi',
+        'enabled' => defined('CONSULTATION_FEE_ENABLED') ? (bool) CONSULTATION_FEE_ENABLED : true,
+        'new_patient_fee' => defined('CONSULTATION_FEE_INR') ? (int) CONSULTATION_FEE_INR : 300,
+        'upi_id' => (defined('CLINIC_UPI_ID') && trim((string) CLINIC_UPI_ID) !== '') ? trim((string) CLINIC_UPI_ID) : '9028614191@upi',
         'upi_name' => "Dr. Ketan's Advanced Dental Clinic",
-        'razorpay_key_id' => trim((string) (getenv('RAZORPAY_KEY_ID') ?: '')),
-        'razorpay_key_secret' => trim((string) (getenv('RAZORPAY_KEY_SECRET') ?: '')),
-        'razorpay_page_url' => trim((string) (getenv('RAZORPAY_PAGE_URL') ?: '')),
+        'razorpay_key_id' => defined('RAZORPAY_KEY_ID') ? trim((string) RAZORPAY_KEY_ID) : trim((string) (getenv('RAZORPAY_KEY_ID') ?: '')),
+        'razorpay_key_secret' => defined('RAZORPAY_KEY_SECRET') ? trim((string) RAZORPAY_KEY_SECRET) : trim((string) (getenv('RAZORPAY_KEY_SECRET') ?: '')),
+        'razorpay_page_url' => defined('RAZORPAY_PAGE_URL') ? trim((string) RAZORPAY_PAGE_URL) : trim((string) (getenv('RAZORPAY_PAGE_URL') ?: '')),
     ];
 
+    // Direct code/env Razorpay constants in config/razorpay.php always take priority when set
+    $resolved = $defaults;
     $pdo = get_db_connection();
     if ($pdo !== null) {
         try {
@@ -444,20 +451,30 @@ function get_consultation_payment_settings(): array
             if (is_string($raw) && $raw !== '') {
                 $decoded = json_decode($raw, true);
                 if (is_array($decoded)) {
-                    return array_merge($defaults, $decoded);
+                    $resolved = array_merge($defaults, $decoded);
                 }
             }
         } catch (Throwable $e) {
             // Fall through to JSON file
         }
+    } else {
+        $json = read_json_records('payment-settings.json');
+        if (!empty($json) && is_array($json)) {
+            $resolved = array_merge($defaults, $json);
+        }
     }
 
-    $json = read_json_records('payment-settings.json');
-    if (!empty($json) && is_array($json)) {
-        return array_merge($defaults, $json);
+    if ($defaults['razorpay_key_id'] !== '') {
+        $resolved['razorpay_key_id'] = $defaults['razorpay_key_id'];
+    }
+    if ($defaults['razorpay_key_secret'] !== '') {
+        $resolved['razorpay_key_secret'] = $defaults['razorpay_key_secret'];
+    }
+    if ($defaults['razorpay_page_url'] !== '') {
+        $resolved['razorpay_page_url'] = $defaults['razorpay_page_url'];
     }
 
-    return $defaults;
+    return $resolved;
 }
 
 /**

@@ -15,3 +15,8 @@
 // 2. Staff Portal Login Credentials (change before going live!)
 // define('ADMIN_USER', 'admin');
 // define('ADMIN_PASS', 'change-this-strong-passcode');
+
+// 3. Razorpay Payment Gateway (from Razorpay Dashboard -> API Keys)
+// define('RAZORPAY_KEY_ID', 'rzp_live_xxxxxxxxxxxxxx');
+// define('RAZORPAY_KEY_SECRET', 'your_razorpay_key_secret');
+// define('CONSULTATION_FEE_INR', 300);
