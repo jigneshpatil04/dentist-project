@@ -43,6 +43,7 @@ $waSettings = get_whatsapp_settings();
 $countryCode = (string) ($waSettings['country_code'] ?? '91');
 $waMode = (string) ($waSettings['mode'] ?? 'local_bridge');
 $bridgeUrl = (string) ($waSettings['bridge_url'] ?? 'http://127.0.0.1:3001');
+$paySettings = get_consultation_payment_settings();
 
 if ($isLoggedIn && isset($_GET['wa_refresh']) && $_GET['wa_refresh'] === '1') {
     session_write_close();
@@ -419,6 +420,37 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'delete_appoi
     exit;
 }
 
+if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'mark_fee_paid') {
+    $ref = trim((string) ($_POST['reference_code'] ?? ''));
+    $receipt = 'CLINIC-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $paidOk = $ref !== '' ? update_appointment_payment($ref, 'Collected at Clinic', 'paid', $receipt) : false;
+    $_SESSION['last_payment_notice'] = [
+        'ok' => $paidOk,
+        'message' => $paidOk
+            ? "Marked consultation fee PAID for {$ref} (Receipt: {$receipt})."
+            : 'Could not update payment status.',
+    ];
+    header('Location: ' . $resolveReturnUrl('appointments'));
+    exit;
+}
+
+if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'save_payment_settings') {
+    $savedPay = save_consultation_payment_settings([
+        'enabled' => !empty($_POST['consult_fee_enabled']),
+        'new_patient_fee' => (int) ($_POST['new_patient_fee'] ?? 300),
+        'upi_id' => (string) ($_POST['clinic_upi_id'] ?? '9028614191@upi'),
+        'upi_name' => (string) ($_POST['clinic_upi_name'] ?? $clinic['name']),
+    ]);
+    $_SESSION['last_payment_notice'] = [
+        'ok' => $savedPay,
+        'message' => $savedPay
+            ? 'New patient consultation fee & UPI settings saved.'
+            : 'Could not save consultation fee settings.',
+    ];
+    header('Location: ' . $resolveReturnUrl('appointments'));
+    exit;
+}
+
 if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_status') {
     $ref = trim((string) ($_POST['reference_code'] ?? ''));
     $newStatus = trim((string) ($_POST['status'] ?? ''));
@@ -555,6 +587,8 @@ $lastDeleteResult = $_SESSION['last_delete_result'] ?? null;
 unset($_SESSION['last_delete_result']);
 $lastWaSettingsResult = $_SESSION['last_wa_settings_result'] ?? null;
 unset($_SESSION['last_wa_settings_result']);
+$lastPaymentNotice = $_SESSION['last_payment_notice'] ?? null;
+unset($_SESSION['last_payment_notice']);
 
 $appointments = $isLoggedIn ? get_appointments() : [];
 $messages = $isLoggedIn ? get_contact_messages() : [];
@@ -874,7 +908,33 @@ require_once __DIR__ . '/includes/header.php';
                       <td><strong><?= h($appt['patient_name']) ?></strong><br /><small style="color:var(--muted);"><?= h($appt['phone']) ?></small></td>
                       <td><strong><?= h($appt['service']) ?></strong><br /><small style="color:var(--muted);"><?= h($appt['doctor']) ?></small></td>
                       <td><?= h($appt['preferred_date']) ?><br /><small style="color:var(--muted);"><?= h($appt['preferred_time']) ?></small></td>
-                      <td><span class="status-badge status-<?= h($appt['status']) ?>"><?= h(t((string) $appt['status'])) ?></span></td>
+                      <td>
+                      <span class="status-badge status-<?= h($appt['status']) ?>"><?= h(t((string) $appt['status'])) ?></span>
+                      <?php
+                        $rowFee = (int) ($appt['consultation_fee'] ?? 0);
+                        $rowPayStatus = (string) ($appt['payment_status'] ?? 'not_required');
+                      ?>
+                      <?php if ($rowFee > 0): ?>
+                        <div style="margin-top:0.35rem; font-size:0.75rem; line-height:1.35;">
+                          <?php if ($rowPayStatus === 'paid'): ?>
+                            <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Paid
+                            </span>
+                            <?php if (!empty($appt['payment_method'])): ?>
+                              <div style="color:var(--muted); margin-top:2px;"><?= h((string) $appt['payment_method']) ?></div>
+                            <?php endif; ?>
+                          <?php elseif ($rowPayStatus === 'pay_at_clinic'): ?>
+                            <span class="tag" style="background:var(--gold-soft); color:#7a5718; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Pay at Clinic
+                            </span>
+                          <?php else: ?>
+                            <span class="tag" style="background:var(--warning-soft); color:#8a5a00; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Fee Pending
+                            </span>
+                          <?php endif; ?>
+                        </div>
+                      <?php endif; ?>
+                    </td>
                       <td>
                         <div class="admin-action-row">
                           <button type="button" class="btn btn-sm js-open-rx-modal" style="background:#0F3D3E; color:#ffffff; border-color:#0F3D3E;">
@@ -1235,6 +1295,13 @@ require_once __DIR__ . '/includes/header.php';
         </div>
       <?php endif; ?>
 
+      <?php if ($lastPaymentNotice !== null): ?>
+        <div class="alert <?= !empty($lastPaymentNotice['ok']) ? 'alert-success' : 'alert-error' ?>">
+          <strong><?= !empty($lastPaymentNotice['ok']) ? '✓ Payment Updated' : '! Payment Update Failed' ?></strong> —
+          <?= h((string) ($lastPaymentNotice['message'] ?? '')) ?>
+        </div>
+      <?php endif; ?>
+
       <?php if ($currentAdminPage === 'appointments'): ?>
       <div id="appointmentsPanel" class="admin-panel-card">
         <div class="admin-panel-toolbar">
@@ -1295,6 +1362,38 @@ require_once __DIR__ . '/includes/header.php';
             <a href="admin.php?page=queue" class="btn btn-outline btn-sm">Live Queue →</a>
           </div>
         </div>
+
+        <details style="margin:0 1.4rem 1rem; padding:0.75rem 1rem; border-radius:12px; background:var(--bg); border:1px solid var(--border);">
+          <summary style="cursor:pointer; font-size:0.88rem; font-weight:600; color:var(--primary); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;">
+            <span>
+              New Patient Consultation Fee:
+              <strong><?= !empty($paySettings['enabled']) ? ('₹' . number_format((int) ($paySettings['new_patient_fee'] ?? 300))) : 'Disabled' ?></strong>
+              · UPI ID: <code><?= h((string) ($paySettings['upi_id'] ?? '9028614191@upi')) ?></code>
+            </span>
+            <span style="font-size:0.8rem; color:var(--muted);">Edit Fee &amp; UPI Settings ▾</span>
+          </summary>
+          <form method="POST" action="admin.php" style="margin-top:0.85rem; display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end;">
+            <input type="hidden" name="action" value="save_payment_settings" />
+            <input type="hidden" name="return_page" value="appointments" />
+            <div class="form-field" style="min-width:130px;">
+              <label for="newPatientFeeInput" style="font-size:0.8rem;">New Patient Fee (₹)</label>
+              <input type="number" id="newPatientFeeInput" name="new_patient_fee" min="0" max="50000" class="form-control" value="<?= (int) ($paySettings['new_patient_fee'] ?? 300) ?>" />
+            </div>
+            <div class="form-field" style="min-width:210px; flex:1;">
+              <label for="clinicUpiIdInput" style="font-size:0.8rem;">Clinic UPI ID (for QR / GPay / PhonePe)</label>
+              <input type="text" id="clinicUpiIdInput" name="clinic_upi_id" class="form-control" value="<?= h((string) ($paySettings['upi_id'] ?? '9028614191@upi')) ?>" placeholder="9028614191@upi" />
+            </div>
+            <div class="form-field" style="min-width:200px; flex:1;">
+              <label for="clinicUpiNameInput" style="font-size:0.8rem;">Payee Name</label>
+              <input type="text" id="clinicUpiNameInput" name="clinic_upi_name" class="form-control" value="<?= h((string) ($paySettings['upi_name'] ?? $clinic['name'])) ?>" />
+            </div>
+            <label style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.84rem; font-weight:600; padding-bottom:0.5rem;">
+              <input type="checkbox" name="consult_fee_enabled" value="1" <?= !empty($paySettings['enabled']) ? 'checked' : '' ?> />
+              Collect for New Patients
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Save Fee Settings</button>
+          </form>
+        </details>
 
         <?php if ($driver === 'json' && getenv('RENDER') !== false && trim((string) getenv('RENDER')) !== ''): ?>
           <div class="alert" style="margin:0 1.4rem 1rem; background:var(--warning-soft); border:1px solid #ead8aa; color:#6b4d12; font-size:0.88rem;">
@@ -1409,7 +1508,33 @@ require_once __DIR__ . '/includes/header.php';
                         </select>
                       </div>
                     </td>
-                    <td><span class="status-badge status-<?= h($appt['status']) ?>"><?= h(t((string) $appt['status'])) ?></span></td>
+                    <td>
+                      <span class="status-badge status-<?= h($appt['status']) ?>"><?= h(t((string) $appt['status'])) ?></span>
+                      <?php
+                        $rowFee = (int) ($appt['consultation_fee'] ?? 0);
+                        $rowPayStatus = (string) ($appt['payment_status'] ?? 'not_required');
+                      ?>
+                      <?php if ($rowFee > 0): ?>
+                        <div style="margin-top:0.35rem; font-size:0.75rem; line-height:1.35;">
+                          <?php if ($rowPayStatus === 'paid'): ?>
+                            <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Paid
+                            </span>
+                            <?php if (!empty($appt['payment_method'])): ?>
+                              <div style="color:var(--muted); margin-top:2px;"><?= h((string) $appt['payment_method']) ?></div>
+                            <?php endif; ?>
+                          <?php elseif ($rowPayStatus === 'pay_at_clinic'): ?>
+                            <span class="tag" style="background:var(--gold-soft); color:#7a5718; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Pay at Clinic
+                            </span>
+                          <?php else: ?>
+                            <span class="tag" style="background:var(--warning-soft); color:#8a5a00; font-weight:700;">
+                              ₹<?= number_format($rowFee) ?> Fee Pending
+                            </span>
+                          <?php endif; ?>
+                        </div>
+                      <?php endif; ?>
+                    </td>
                     <td>
                       <div class="admin-action-stack">
                         <form id="<?= h($formId) ?>" method="POST" action="admin.php" class="js-appt-form admin-action-row-status">
@@ -1523,6 +1648,22 @@ require_once __DIR__ . '/includes/header.php';
                             >
                               <?= h(t('View PDF')) ?>
                             </a>
+                          <?php endif; ?>
+
+                          <?php if ((int) ($appt['consultation_fee'] ?? 0) > 0 && in_array((string) ($appt['payment_status'] ?? ''), ['pending', 'pay_at_clinic'], true)): ?>
+                            <form method="POST" action="admin.php" style="display:inline; margin:0;">
+                              <input type="hidden" name="action" value="mark_fee_paid" />
+                              <input type="hidden" name="return_page" value="appointments" />
+                              <input type="hidden" name="reference_code" value="<?= h($ref) ?>" />
+                              <button
+                                type="submit"
+                                class="btn btn-sm"
+                                style="background:#e6f6ec; color:#156e3a; border-color:#9ed8b6;"
+                                title="Mark ₹<?= (int) $appt['consultation_fee'] ?> consultation fee paid"
+                              >
+                                Mark Fee Paid ✓
+                              </button>
+                            </form>
                           <?php endif; ?>
 
                           <form method="POST" action="admin.php" style="display:inline; margin:0;">

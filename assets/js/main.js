@@ -949,4 +949,58 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(refreshLiveQueue, 8000);
   }
 
+  // 13. Booking Consultation Fee Notice & Post-Booking Payment Method Tabs
+  const visitTypeSelect = document.getElementById('visit_type');
+  const consultFeeNotice = document.getElementById('consultFeeNoticeBox');
+  const bookSubmitBtn = document.getElementById('bookSubmitBtn');
+  if (visitTypeSelect && consultFeeNotice) {
+    const feeVal = Number(consultFeeNotice.dataset.fee || 0);
+    const feeFormatted = feeVal.toLocaleString('en-IN');
+    const syncConsultFeeNotice = () => {
+      const isNewPatient = visitTypeSelect.value === 'New Patient' && feeVal > 0;
+      consultFeeNotice.classList.toggle('is-new-patient', isNewPatient);
+      consultFeeNotice.classList.toggle('is-waived', !isNewPatient);
+      const titleEl = consultFeeNotice.querySelector('strong');
+      const descEl = consultFeeNotice.querySelector('span');
+      if (isNewPatient) {
+        if (titleEl) titleEl.textContent = `New Patient Consultation Fee: ₹${feeFormatted}`;
+        if (descEl) descEl.textContent = 'After you click Book Appointment & Open Payment, UPI QR / Card / NetBanking / Pay at Clinic options will open immediately.';
+        if (bookSubmitBtn) bookSubmitBtn.textContent = `Book Appointment & Open Payment (₹${feeFormatted}) →`;
+      } else {
+        if (titleEl) titleEl.textContent = 'Consultation Fee: Waived (₹0)';
+        if (descEl) descEl.textContent = 'No new-patient consultation fee required for Returning / Emergency visits.';
+        if (bookSubmitBtn) bookSubmitBtn.textContent = 'Request Appointment';
+      }
+    };
+    visitTypeSelect.addEventListener('change', syncConsultFeeNotice);
+    syncConsultFeeNotice();
+  }
+
+  const payBox = document.getElementById('consultationPaymentBox');
+  if (payBox) {
+    const payTabs = payBox.querySelectorAll('[data-pay-tab]');
+    const payPanels = payBox.querySelectorAll('[data-pay-panel]');
+    payTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.payTab || 'upi';
+        payTabs.forEach((t) => t.classList.toggle('is-active', t === tab));
+        payPanels.forEach((p) => p.classList.toggle('is-active', p.dataset.payPanel === target));
+      });
+    });
+
+    const copyBtn = document.getElementById('copyUpiIdBtn');
+    const upiTextEl = document.getElementById('clinicUpiIdText');
+    if (copyBtn && upiTextEl) {
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(upiTextEl.textContent.trim());
+          copyBtn.textContent = 'Copied ✓';
+          setTimeout(() => {
+            copyBtn.textContent = 'Copy';
+          }, 1800);
+        } catch (_) {}
+      });
+    }
+  }
+
 });

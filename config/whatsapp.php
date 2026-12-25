@@ -343,6 +343,8 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
     $doctor = translate_whatsapp_doctor_name($rawDoctor, $resolvedLang);
     $formattedDate = format_whatsapp_date_localized($rawDate, $resolvedLang);
     $tokenNum = (int) ($appointment['token_number'] ?? 0);
+    $consultFee = (int) ($appointment['consultation_fee'] ?? 0);
+    $payStatus = (string) ($appointment['payment_status'] ?? 'not_required');
 
     if ($resolvedLang === 'gu') {
         $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
@@ -354,6 +356,10 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         ];
         if ($tokenNum > 0) {
             $lines[] = "ટોકન નંબર: *#{$tokenNum}*";
+        }
+        if ($consultFee > 0) {
+            $feeState = $payStatus === 'paid' ? 'ચૂકવેલ ✓' : ($payStatus === 'pay_at_clinic' ? 'ક્લિનિક પર ચૂકવવાપાત્ર' : 'બાકી');
+            $lines[] = "કન્સલ્ટેશન ફી: ₹{$consultFee} ({$feeState})";
         }
         array_push(
             $lines,
@@ -381,6 +387,10 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         if ($tokenNum > 0) {
             $lines[] = "टोकन नंबर: *#{$tokenNum}*";
         }
+        if ($consultFee > 0) {
+            $feeState = $payStatus === 'paid' ? 'भुगतान हो गया ✓' : ($payStatus === 'pay_at_clinic' ? 'क्लिनिक पर देय' : 'बाकी');
+            $lines[] = "परामर्श शुल्क: ₹{$consultFee} ({$feeState})";
+        }
         array_push(
             $lines,
             "उपचार: {$service}",
@@ -407,6 +417,10 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         if ($tokenNum > 0) {
             $lines[] = "टोकन क्रमांक: *#{$tokenNum}*";
         }
+        if ($consultFee > 0) {
+            $feeState = $payStatus === 'paid' ? 'भरलेले ✓' : ($payStatus === 'pay_at_clinic' ? 'क्लिनिकमध्ये भरायचे' : 'बाकी');
+            $lines[] = "सल्लामसलत फी: ₹{$consultFee} ({$feeState})";
+        }
         array_push(
             $lines,
             "उपचार: {$service}",
@@ -430,6 +444,10 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
     ];
     if ($tokenNum > 0) {
         $lines[] = "Token Number: *#{$tokenNum}*";
+    }
+    if ($consultFee > 0) {
+        $feeState = $payStatus === 'paid' ? 'Paid ✓' : ($payStatus === 'pay_at_clinic' ? 'Pay at Clinic' : 'Pending');
+        $lines[] = "Consultation Fee: ₹{$consultFee} ({$feeState})";
     }
     array_push(
         $lines,

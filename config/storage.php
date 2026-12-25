@@ -66,6 +66,11 @@ function ensure_mysql_schema(PDO $pdo): void
                 token_date DATE NULL,
                 queue_status VARCHAR(20) NOT NULL DEFAULT 'waiting',
                 called_at TIMESTAMP NULL,
+                consultation_fee INT NOT NULL DEFAULT 0,
+                payment_status VARCHAR(24) NOT NULL DEFAULT 'not_required',
+                payment_method VARCHAR(40) NOT NULL DEFAULT '',
+                payment_ref VARCHAR(80) NOT NULL DEFAULT '',
+                paid_at TIMESTAMP NULL,
                 notes TEXT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'Pending',
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -128,11 +133,21 @@ function ensure_mysql_schema(PDO $pdo): void
                 payload_json TEXT NOT NULL,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )",
+            "CREATE TABLE IF NOT EXISTS payment_settings (
+                id SMALLINT PRIMARY KEY DEFAULT 1,
+                settings_json TEXT NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en'",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_number INT NULL",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_date DATE NULL",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS queue_status VARCHAR(20) NOT NULL DEFAULT 'waiting'",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS called_at TIMESTAMP NULL",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS consultation_fee INT NOT NULL DEFAULT 0",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS payment_status VARCHAR(24) NOT NULL DEFAULT 'not_required'",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) NOT NULL DEFAULT ''",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS payment_ref VARCHAR(80) NOT NULL DEFAULT ''",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP NULL",
         ];
     } else {
         $queries = [
@@ -153,6 +168,11 @@ function ensure_mysql_schema(PDO $pdo): void
                 `token_date` DATE NULL,
                 `queue_status` VARCHAR(20) NOT NULL DEFAULT 'waiting',
                 `called_at` DATETIME NULL,
+                `consultation_fee` INT UNSIGNED NOT NULL DEFAULT 0,
+                `payment_status` VARCHAR(24) NOT NULL DEFAULT 'not_required',
+                `payment_method` VARCHAR(40) NOT NULL DEFAULT '',
+                `payment_ref` VARCHAR(80) NOT NULL DEFAULT '',
+                `paid_at` DATETIME NULL,
                 `notes` TEXT NULL,
                 `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
                 `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -227,11 +247,22 @@ function ensure_mysql_schema(PDO $pdo): void
                 `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS `payment_settings` (
+                `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+                `settings_json` LONGTEXT NOT NULL,
+                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "ALTER TABLE `appointments` ADD COLUMN `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en' AFTER `gender`",
             "ALTER TABLE `appointments` ADD COLUMN `token_number` INT UNSIGNED NULL AFTER `preferred_lang`",
             "ALTER TABLE `appointments` ADD COLUMN `token_date` DATE NULL AFTER `token_number`",
             "ALTER TABLE `appointments` ADD COLUMN `queue_status` VARCHAR(20) NOT NULL DEFAULT 'waiting' AFTER `token_date`",
             "ALTER TABLE `appointments` ADD COLUMN `called_at` DATETIME NULL AFTER `queue_status`",
+            "ALTER TABLE `appointments` ADD COLUMN `consultation_fee` INT UNSIGNED NOT NULL DEFAULT 0 AFTER `called_at`",
+            "ALTER TABLE `appointments` ADD COLUMN `payment_status` VARCHAR(24) NOT NULL DEFAULT 'not_required' AFTER `consultation_fee`",
+            "ALTER TABLE `appointments` ADD COLUMN `payment_method` VARCHAR(40) NOT NULL DEFAULT '' AFTER `payment_status`",
+            "ALTER TABLE `appointments` ADD COLUMN `payment_ref` VARCHAR(80) NOT NULL DEFAULT '' AFTER `payment_method`",
+            "ALTER TABLE `appointments` ADD COLUMN `paid_at` DATETIME NULL AFTER `payment_ref`",
         ];
     }
 
@@ -391,11 +422,87 @@ function generate_reference_code(): string
 }
 
 /**
+ * Returns new-patient consultation fee & clinic payment settings (DB + JSON fallback).
+ */
+function get_consultation_payment_settings(): array
+{
+    $defaults = [
+        'enabled' => true,
+        'new_patient_fee' => 300,
+        'upi_id' => '9028614191@upi',
+        'upi_name' => "Dr. Ketan's Advanced Dental Clinic",
+    ];
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->query('SELECT settings_json FROM payment_settings WHERE id = 1 LIMIT 1');
+            $raw = $stmt->fetchColumn();
+            if (is_string($raw) && $raw !== '') {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    return array_merge($defaults, $decoded);
+                }
+            }
+        } catch (Throwable $e) {
+            // Fall through to JSON file
+        }
+    }
+
+    $json = read_json_records('payment-settings.json');
+    if (!empty($json) && is_array($json)) {
+        return array_merge($defaults, $json);
+    }
+
+    return $defaults;
+}
+
+/**
+ * Persists new-patient consultation fee & clinic payment settings.
+ */
+function save_consultation_payment_settings(array $input): bool
+{
+    $fee = max(0, min(50000, (int) ($input['new_patient_fee'] ?? 300)));
+    $settings = [
+        'enabled' => !empty($input['enabled']),
+        'new_patient_fee' => $fee,
+        'upi_id' => trim((string) ($input['upi_id'] ?? '9028614191@upi')) ?: '9028614191@upi',
+        'upi_name' => trim((string) ($input['upi_name'] ?? "Dr. Ketan's Advanced Dental Clinic")) ?: "Dr. Ketan's Advanced Dental Clinic",
+    ];
+
+    $jsonStr = json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    $savedDb = false;
+    $pdo = get_db_connection();
+    if ($pdo !== null && $jsonStr !== false) {
+        try {
+            $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            $sql = $driver === 'pgsql'
+                ? 'INSERT INTO payment_settings (id, settings_json) VALUES (1, :json) ON CONFLICT (id) DO UPDATE SET settings_json = EXCLUDED.settings_json, updated_at = CURRENT_TIMESTAMP'
+                : 'INSERT INTO payment_settings (id, settings_json) VALUES (1, :json) ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = CURRENT_TIMESTAMP';
+            $stmt = $pdo->prepare($sql);
+            $savedDb = $stmt->execute([':json' => $jsonStr]);
+        } catch (Throwable $e) {
+            $savedDb = false;
+        }
+    }
+
+    $savedJson = write_json_records('payment-settings.json', $settings);
+    return $savedDb || $savedJson;
+}
+
+/**
  * Saves a new appointment and returns the saved record.
  */
 function save_appointment(array $data): array
 {
     $reference = generate_reference_code();
+    $visitType = trim($data['visit_type'] ?? 'New Patient');
+    $paySettings = get_consultation_payment_settings();
+    $consultFee = (!empty($paySettings['enabled']) && $visitType === 'New Patient' && (int) ($paySettings['new_patient_fee'] ?? 0) > 0)
+        ? (int) $paySettings['new_patient_fee']
+        : 0;
+    $payStatus = $consultFee > 0 ? 'pending' : 'not_required';
+
     $record = [
         'id' => time() . random_int(10, 99),
         'reference_code' => $reference,
@@ -406,13 +513,18 @@ function save_appointment(array $data): array
         'doctor' => trim($data['doctor'] ?? 'Any Available Dentist'),
         'preferred_date' => trim($data['preferred_date']),
         'preferred_time' => trim($data['preferred_time']),
-        'visit_type' => trim($data['visit_type'] ?? 'New Patient'),
+        'visit_type' => $visitType,
         'gender' => trim((string) ($data['gender'] ?? '')),
         'preferred_lang' => normalize_appointment_lang($data['preferred_lang'] ?? null),
         'token_number' => null,
         'token_date' => null,
         'queue_status' => 'waiting',
         'called_at' => null,
+        'consultation_fee' => $consultFee,
+        'payment_status' => $payStatus,
+        'payment_method' => '',
+        'payment_ref' => '',
+        'paid_at' => null,
         'notes' => trim($data['notes'] ?? ''),
         'status' => 'Pending',
         'created_at' => date('Y-m-d H:i:s'),
@@ -423,8 +535,8 @@ function save_appointment(array $data): array
         try {
             $stmt = $pdo->prepare(
                 'INSERT INTO appointments
-                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, preferred_lang, notes, status)
-                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :preferred_lang, :notes, :status)'
+                 (reference_code, patient_name, phone, email, service, doctor, preferred_date, preferred_time, visit_type, gender, preferred_lang, consultation_fee, payment_status, notes, status)
+                 VALUES (:reference_code, :patient_name, :phone, :email, :service, :doctor, :preferred_date, :preferred_time, :visit_type, :gender, :preferred_lang, :consultation_fee, :payment_status, :notes, :status)'
             );
             $stmt->execute([
                 ':reference_code' => $record['reference_code'],
@@ -438,6 +550,8 @@ function save_appointment(array $data): array
                 ':visit_type' => $record['visit_type'],
                 ':gender' => $record['gender'],
                 ':preferred_lang' => $record['preferred_lang'],
+                ':consultation_fee' => $record['consultation_fee'],
+                ':payment_status' => $record['payment_status'],
                 ':notes' => $record['notes'],
                 ':status' => $record['status'],
             ]);
@@ -886,6 +1000,66 @@ function complete_queue_token(string $referenceCode): bool
         if (($row['reference_code'] ?? '') === $cleanRef) {
             $row['queue_status'] = 'done';
             $row['status'] = 'Completed';
+            $changed = true;
+            break;
+        }
+    }
+    unset($row);
+
+    return $changed ? write_json_records('appointments.json', $appointments) : false;
+}
+
+/**
+ * Updates consultation fee payment status, method, and receipt/UTR reference.
+ */
+function update_appointment_payment(
+    string $referenceCode,
+    string $paymentMethod,
+    string $paymentStatus = 'paid',
+    string $paymentRef = ''
+): bool {
+    $cleanRef = trim($referenceCode);
+    if ($cleanRef === '') {
+        return false;
+    }
+
+    $allowedStatuses = ['pending', 'paid', 'pay_at_clinic', 'not_required'];
+    if (!in_array($paymentStatus, $allowedStatuses, true)) {
+        $paymentStatus = 'paid';
+    }
+
+    $cleanMethod = trim($paymentMethod);
+    $cleanPayRef = trim($paymentRef);
+    $paidAt = ($paymentStatus === 'paid') ? date('Y-m-d H:i:s') : null;
+
+    $pdo = get_db_connection();
+    if ($pdo !== null) {
+        try {
+            $stmt = $pdo->prepare(
+                'UPDATE appointments
+                 SET payment_status = :pstatus, payment_method = :pmethod, payment_ref = :pref, paid_at = :paid_at
+                 WHERE reference_code = :ref'
+            );
+            return $stmt->execute([
+                ':pstatus' => $paymentStatus,
+                ':pmethod' => $cleanMethod,
+                ':pref' => $cleanPayRef,
+                ':paid_at' => $paidAt,
+                ':ref' => $cleanRef,
+            ]);
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    $appointments = read_json_records('appointments.json');
+    $changed = false;
+    foreach ($appointments as &$row) {
+        if (($row['reference_code'] ?? '') === $cleanRef) {
+            $row['payment_status'] = $paymentStatus;
+            $row['payment_method'] = $cleanMethod;
+            $row['payment_ref'] = $cleanPayRef;
+            $row['paid_at'] = $paidAt;
             $changed = true;
             break;
         }

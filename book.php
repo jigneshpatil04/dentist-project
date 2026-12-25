@@ -13,6 +13,9 @@ if (empty($_SESSION['csrf_token'])) {
 
 $doctors = get_doctors();
 $timeSlots = get_time_slots();
+$paySettings = get_consultation_payment_settings();
+$consultFeeEnabled = !empty($paySettings['enabled']) && (int) ($paySettings['new_patient_fee'] ?? 0) > 0;
+$consultFeeAmount = $consultFeeEnabled ? (int) $paySettings['new_patient_fee'] : 0;
 
 $bookingServiceOptions = [
     'Root Canal Treatment',
@@ -46,8 +49,51 @@ $preferredLang = normalize_appointment_lang((string) ($_POST['preferred_lang'] ?
 
 $errors = [];
 $confirmedBooking = null;
+$paymentErrors = [];
+$paymentCompletedFlag = false;
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'complete_consultation_payment') {
+    $token = (string) ($_POST['csrf_token'] ?? '');
+    $ref = trim((string) ($_POST['reference_code'] ?? ''));
+    $existingBooking = $ref !== '' ? get_appointment_by_reference($ref) : null;
+
+    if (!hash_equals($_SESSION['csrf_token'], $token)) {
+        $paymentErrors[] = 'Your session expired. Please choose a payment method again.';
+    }
+    if ($existingBooking === null) {
+        $errors[] = 'Could not find that appointment reference. Please submit your booking again.';
+    } else {
+        $chosenMethod = trim((string) ($_POST['payment_method'] ?? 'UPI / QR Code'));
+        $allowedMethods = ['UPI / QR Code', 'Debit / Credit Card', 'NetBanking', 'Pay at Clinic Desk'];
+        if (!in_array($chosenMethod, $allowedMethods, true)) {
+            $chosenMethod = 'UPI / QR Code';
+        }
+
+        if (empty($paymentErrors)) {
+            $payStatus = ($chosenMethod === 'Pay at Clinic Desk') ? 'pay_at_clinic' : 'paid';
+            $txnSuffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            if ($chosenMethod === 'UPI / QR Code') {
+                $utr = trim((string) ($_POST['upi_utr'] ?? ''));
+                $payRef = $utr !== '' ? $utr : ('UPI-' . $txnSuffix);
+            } elseif ($chosenMethod === 'Debit / Credit Card') {
+                $cardDigits = preg_replace('/\D/', '', (string) ($_POST['card_number'] ?? ''));
+                $last4 = strlen($cardDigits) >= 4 ? substr($cardDigits, -4) : 'CARD';
+                $payRef = 'CARD-' . $last4 . '-' . $txnSuffix;
+            } elseif ($chosenMethod === 'NetBanking') {
+                $bankName = trim((string) ($_POST['bank_name'] ?? 'Online'));
+                $chosenMethod = 'NetBanking (' . ($bankName !== '' ? $bankName : 'Bank') . ')';
+                $payRef = 'NB-' . $txnSuffix;
+            } else {
+                $payRef = 'CLINIC-' . $txnSuffix;
+            }
+
+            update_appointment_payment($ref, $chosenMethod, $payStatus, $payRef);
+            $paymentCompletedFlag = true;
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+        $confirmedBooking = get_appointment_by_reference($ref) ?? $existingBooking;
+    }
+} elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $token = (string) ($_POST['csrf_token'] ?? '');
     if (!hash_equals($_SESSION['csrf_token'], $token)) {
         $errors[] = 'Your session expired. Please refresh and submit again.';
@@ -109,35 +155,222 @@ require_once __DIR__ . '/includes/header.php';
   <div class="container booking-layout">
     <div>
       <?php if ($confirmedBooking !== null): ?>
-        <div class="confirmation-card">
-          <span class="eyebrow" style="background: var(--success-soft); color: var(--success);"><?= h(t('Appointment Request Received')) ?></span>
-          <h2>We look forward to seeing you, <?= h($confirmedBooking['patient_name']) ?>!</h2>
-          <p>Keep your reference code handy. Our front desk will text or email a final calendar confirmation shortly.</p>
-          <div class="ref-pill"><?= h($confirmedBooking['reference_code']) ?></div>
+        <?php
+          $bookingFee = (int) ($confirmedBooking['consultation_fee'] ?? 0);
+          $bookingPayStatus = (string) ($confirmedBooking['payment_status'] ?? 'not_required');
+          $needsPaymentNow = ($bookingFee > 0 && $bookingPayStatus === 'pending');
+          $upiId = (string) ($paySettings['upi_id'] ?? '9028614191@upi');
+          $upiName = (string) ($paySettings['upi_name'] ?? $clinic['name']);
+          $upiNote = 'Consultation Fee ' . $confirmedBooking['reference_code'];
+          $upiDeepLink = 'upi://pay?pa=' . rawurlencode($upiId)
+              . '&pn=' . rawurlencode($upiName)
+              . '&am=' . $bookingFee
+              . '&cu=INR'
+              . '&tn=' . rawurlencode($upiNote);
+          $qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=210x210&data=' . rawurlencode($upiDeepLink);
+        ?>
 
-          <div class="summary-list">
-            <div><span><?= h(t('Treatment')) ?></span><strong><?= h($confirmedBooking['service']) ?></strong></div>
-            <div><span><?= h(t('Dentist')) ?></span><strong><?= h($confirmedBooking['doctor']) ?></strong></div>
-            <div><span><?= h(t('Preferred Date')) ?></span><strong><?= h(date('l, M j, Y', strtotime($confirmedBooking['preferred_date']))) ?></strong></div>
-            <div><span><?= h(t('Time Slot')) ?></span><strong><?= h($confirmedBooking['preferred_time']) ?></strong></div>
-            <div><span><?= h(t('Patient Type')) ?></span><strong><?= h(t($confirmedBooking['visit_type'])) ?></strong></div>
-            <?php if (!empty($confirmedBooking['gender'])): ?>
-              <div><span><?= h(t('Gender')) ?></span><strong><?= h(t($confirmedBooking['gender'])) ?></strong></div>
+        <?php if ($needsPaymentNow): ?>
+          <div class="confirmation-card" style="text-align:left;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom:0.75rem;">
+              <span class="eyebrow" style="background: var(--gold-soft); color: #7a5718; margin:0;"><?= h(t('Step 2 of 2 · New Patient Consultation Fee')) ?></span>
+              <div class="ref-pill" style="margin:0;"><?= h($confirmedBooking['reference_code']) ?></div>
+            </div>
+            <h2 style="margin-bottom:0.35rem;"><?= h(t('Complete Your Consultation Fee Payment')) ?> (₹<?= number_format($bookingFee) ?>)</h2>
+            <p style="margin-bottom:1.1rem; color:var(--muted);">
+              Appointment request saved for <strong><?= h($confirmedBooking['patient_name']) ?></strong>
+              (<?= h(date('D, M j, Y', strtotime($confirmedBooking['preferred_date']))) ?> · <?= h($confirmedBooking['preferred_time']) ?>).
+              Choose a payment method below to complete your new patient consultation fee.
+            </p>
+
+            <?php if (!empty($paymentErrors)): ?>
+              <div class="alert alert-error" role="alert">
+                <?= h(implode(' ', $paymentErrors)) ?>
+              </div>
             <?php endif; ?>
-            <?php $bookedLangLabel = $supportedLanguages[$confirmedBooking['preferred_lang'] ?? 'en'] ?? 'English'; ?>
-            <div><span><?= h(t('WhatsApp Language')) ?></span><strong><?= h($bookedLangLabel) ?></strong></div>
-            <div><span><?= h(t('Status')) ?></span><strong><?= h(t($confirmedBooking['status'])) ?></strong></div>
-          </div>
 
-          <div class="hero-actions no-print" style="margin-bottom:0;">
-            <button type="button" onclick="window.print()" class="btn btn-primary"><?= h(t('Print Confirmation')) ?></button>
-            <a href="book.php" class="btn btn-outline"><?= h(t('Book Another Visit')) ?></a>
+            <div class="summary-list" style="margin-bottom:1.25rem;">
+              <div><span><?= h(t('Patient Name')) ?></span><strong><?= h($confirmedBooking['patient_name']) ?></strong></div>
+              <div><span><?= h(t('Patient Type')) ?></span><strong><?= h(t($confirmedBooking['visit_type'])) ?></strong></div>
+              <div><span><?= h(t('Treatment')) ?></span><strong><?= h($confirmedBooking['service']) ?></strong></div>
+              <div><span><?= h(t('Consultation Fee')) ?></span><strong style="color:var(--primary); font-size:1.05rem;">₹<?= number_format($bookingFee) ?></strong></div>
+            </div>
+
+            <div class="payment-method-box" id="consultationPaymentBox">
+              <label style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:0.6rem; color:var(--primary);">
+                <?= h(t('Select Payment Method')) ?>
+              </label>
+
+              <div class="payment-method-tabs" role="tablist" aria-label="Payment Methods">
+                <button type="button" class="payment-method-tab is-active" data-pay-tab="upi">UPI / QR Code</button>
+                <button type="button" class="payment-method-tab" data-pay-tab="card">Card</button>
+                <button type="button" class="payment-method-tab" data-pay-tab="netbanking">NetBanking</button>
+                <button type="button" class="payment-method-tab" data-pay-tab="clinic">Pay at Clinic</button>
+              </div>
+
+              <!-- UPI / QR Panel -->
+              <form method="POST" action="book.php" class="payment-tab-panel is-active" data-pay-panel="upi">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="complete_consultation_payment" />
+                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                <input type="hidden" name="payment_method" value="UPI / QR Code" />
+
+                <div class="payment-upi-box">
+                  <div class="payment-qr-wrap">
+                    <img
+                      src="<?= h($qrImgUrl) ?>"
+                      alt="Scan UPI QR to pay ₹<?= $bookingFee ?>"
+                      style="width:170px; height:170px; border-radius:10px; border:1px solid var(--border); background:#ffffff; padding:6px;"
+                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                    />
+                    <div class="payment-qr-fallback" style="display:none;">
+                      <strong>UPI PAY</strong>
+                      <span>₹<?= number_format($bookingFee) ?></span>
+                      <small><?= h($upiId) ?></small>
+                    </div>
+                  </div>
+                  <div style="flex:1; min-width:220px;">
+                    <strong style="display:block; margin-bottom:0.35rem;">Scan QR with GPay, PhonePe, Paytm or BHIM</strong>
+                    <p style="margin:0 0 0.65rem; font-size:0.88rem; color:var(--muted);">
+                      UPI ID: <strong id="clinicUpiIdText"><?= h($upiId) ?></strong>
+                      <button type="button" id="copyUpiIdBtn" class="btn btn-outline btn-sm" style="margin-left:0.4rem; height:26px; padding:0 0.55rem; font-size:0.75rem;">Copy</button>
+                    </p>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+                      <a href="<?= h($upiDeepLink) ?>" class="btn btn-outline btn-sm">Open UPI App (₹<?= number_format($bookingFee) ?>) ↗</a>
+                    </div>
+                    <div class="form-field" style="margin-bottom:0.75rem;">
+                      <label for="upi_utr" style="font-size:0.82rem;">UPI Transaction / UTR ID (Optional)</label>
+                      <input type="text" id="upi_utr" name="upi_utr" class="form-control" placeholder="e.g. 436120984512" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">Confirm ₹<?= number_format($bookingFee) ?> UPI Payment ✓</button>
+                  </div>
+                </div>
+              </form>
+
+              <!-- Debit / Credit Card Panel -->
+              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="card">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="complete_consultation_payment" />
+                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                <input type="hidden" name="payment_method" value="Debit / Credit Card" />
+
+                <div class="form-grid" style="margin-bottom:0.85rem;">
+                  <div class="form-field full">
+                    <label for="card_holder">Cardholder Name *</label>
+                    <input type="text" id="card_holder" name="card_holder" class="form-control" required placeholder="Name on card" value="<?= h((string) $confirmedBooking['patient_name']) ?>" />
+                  </div>
+                  <div class="form-field full">
+                    <label for="card_number">Card Number *</label>
+                    <input type="text" id="card_number" name="card_number" class="form-control" required inputmode="numeric" maxlength="19" placeholder="XXXX XXXX XXXX 4242" />
+                  </div>
+                  <div class="form-field">
+                    <label for="card_expiry">Expiry (MM/YY) *</label>
+                    <input type="text" id="card_expiry" name="card_expiry" class="form-control" required maxlength="5" placeholder="08/29" />
+                  </div>
+                  <div class="form-field">
+                    <label for="card_cvv">CVV *</label>
+                    <input type="password" id="card_cvv" name="card_cvv" class="form-control" required inputmode="numeric" maxlength="4" placeholder="***" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Pay ₹<?= number_format($bookingFee) ?> via Card ✓</button>
+              </form>
+
+              <!-- NetBanking Panel -->
+              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="netbanking">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="complete_consultation_payment" />
+                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                <input type="hidden" name="payment_method" value="NetBanking" />
+
+                <div class="form-field" style="margin-bottom:0.85rem;">
+                  <label for="bank_name">Choose Your Bank *</label>
+                  <select id="bank_name" name="bank_name" class="form-control" required>
+                    <option value="SBI">State Bank of India (SBI)</option>
+                    <option value="HDFC">HDFC Bank</option>
+                    <option value="ICICI">ICICI Bank</option>
+                    <option value="Axis">Axis Bank</option>
+                    <option value="Kotak">Kotak Mahindra Bank</option>
+                    <option value="BOB">Bank of Baroda</option>
+                    <option value="Other Bank">Other Indian Bank</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Pay ₹<?= number_format($bookingFee) ?> via NetBanking ✓</button>
+              </form>
+
+              <!-- Pay at Clinic Desk Panel -->
+              <form method="POST" action="book.php" class="payment-tab-panel" data-pay-panel="clinic">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="complete_consultation_payment" />
+                <input type="hidden" name="reference_code" value="<?= h($confirmedBooking['reference_code']) ?>" />
+                <input type="hidden" name="payment_method" value="Pay at Clinic Desk" />
+
+                <p style="margin:0 0 0.9rem; font-size:0.9rem; color:var(--muted);">
+                  Reserve your slot now and pay the <strong>₹<?= number_format($bookingFee) ?></strong> new patient consultation fee by Cash, UPI, or Card directly at the clinic reception desk.
+                </p>
+                <button type="submit" class="btn btn-gold btn-full">Confirm &amp; Pay ₹<?= number_format($bookingFee) ?> at Clinic Desk ✓</button>
+              </form>
+            </div>
           </div>
-        </div>
+        <?php else: ?>
+          <div class="confirmation-card">
+            <?php if ($bookingFee > 0 && $bookingPayStatus === 'paid'): ?>
+              <span class="eyebrow" style="background: var(--success-soft); color: var(--success);">✓ <?= h(t('Appointment & Consultation Fee Paid')) ?></span>
+            <?php elseif ($bookingFee > 0 && $bookingPayStatus === 'pay_at_clinic'): ?>
+              <span class="eyebrow" style="background: var(--gold-soft); color: #7a5718;"><?= h(t('Appointment Saved · Pay at Clinic')) ?></span>
+            <?php else: ?>
+              <span class="eyebrow" style="background: var(--success-soft); color: var(--success);"><?= h(t('Appointment Request Received')) ?></span>
+            <?php endif; ?>
+
+            <h2>We look forward to seeing you, <?= h($confirmedBooking['patient_name']) ?>!</h2>
+            <p>Keep your reference code handy. Our front desk will send your confirmation and token number on WhatsApp shortly.</p>
+            <div class="ref-pill"><?= h($confirmedBooking['reference_code']) ?></div>
+
+            <div class="summary-list">
+              <div><span><?= h(t('Treatment')) ?></span><strong><?= h($confirmedBooking['service']) ?></strong></div>
+              <div><span><?= h(t('Dentist')) ?></span><strong><?= h($confirmedBooking['doctor']) ?></strong></div>
+              <div><span><?= h(t('Preferred Date')) ?></span><strong><?= h(date('l, M j, Y', strtotime($confirmedBooking['preferred_date']))) ?></strong></div>
+              <div><span><?= h(t('Time Slot')) ?></span><strong><?= h($confirmedBooking['preferred_time']) ?></strong></div>
+              <div><span><?= h(t('Patient Type')) ?></span><strong><?= h(t($confirmedBooking['visit_type'])) ?></strong></div>
+              <?php if ($bookingFee > 0): ?>
+                <div>
+                  <span><?= h(t('Consultation Fee')) ?></span>
+                  <strong>
+                    ₹<?= number_format($bookingFee) ?> ·
+                    <?= $bookingPayStatus === 'paid' ? 'Paid ✓' : 'Pay at Clinic Desk' ?>
+                  </strong>
+                </div>
+                <?php if (!empty($confirmedBooking['payment_method'])): ?>
+                  <div><span><?= h(t('Payment Method')) ?></span><strong><?= h((string) $confirmedBooking['payment_method']) ?></strong></div>
+                <?php endif; ?>
+                <?php if (!empty($confirmedBooking['payment_ref'])): ?>
+                  <div><span><?= h(t('Receipt / Ref')) ?></span><strong><?= h((string) $confirmedBooking['payment_ref']) ?></strong></div>
+                <?php endif; ?>
+              <?php endif; ?>
+              <?php if (!empty($confirmedBooking['gender'])): ?>
+                <div><span><?= h(t('Gender')) ?></span><strong><?= h(t($confirmedBooking['gender'])) ?></strong></div>
+              <?php endif; ?>
+              <?php $bookedLangLabel = $supportedLanguages[$confirmedBooking['preferred_lang'] ?? 'en'] ?? 'English'; ?>
+              <div><span><?= h(t('WhatsApp Language')) ?></span><strong><?= h($bookedLangLabel) ?></strong></div>
+              <div><span><?= h(t('Status')) ?></span><strong><?= h(t($confirmedBooking['status'])) ?></strong></div>
+            </div>
+
+            <div class="hero-actions no-print" style="margin-bottom:0;">
+              <button type="button" onclick="window.print()" class="btn btn-primary"><?= h(t('Print Receipt / Confirmation')) ?></button>
+              <a href="queue.php" class="btn btn-outline"><?= h(t('View Live Queue')) ?></a>
+              <a href="book.php" class="btn btn-outline"><?= h(t('Book Another Visit')) ?></a>
+            </div>
+          </div>
+        <?php endif; ?>
       <?php else: ?>
         <div class="card-panel">
           <h2 style="margin-bottom: 0.4rem;"><?= h(t('Patient Appointment Form')) ?></h2>
-          <p style="margin-bottom: 1.5rem;"><?= h(t('No upfront payment required. Cancel or reschedule anytime up to 24 hours before your visit.')) ?></p>
+          <p style="margin-bottom: 1.5rem;">
+            <?php if ($consultFeeEnabled): ?>
+              <?= h(t('New patients pay a')) ?> <strong>₹<?= number_format($consultFeeAmount) ?></strong> <?= h(t('consultation fee via payment options right after submitting this form. Returning patients book without upfront fee.')) ?>
+            <?php else: ?>
+              <?= h(t('No upfront payment required. Cancel or reschedule anytime up to 24 hours before your visit.')) ?>
+            <?php endif; ?>
+          </p>
 
           <?php if (!empty($errors)): ?>
             <div class="alert alert-error" role="alert">
@@ -246,8 +479,27 @@ require_once __DIR__ . '/includes/header.php';
                 <textarea class="form-control" id="notes" name="notes" rows="3" placeholder="Tell us about tooth sensitivity, anxiety preferences, insurance provider, or anything else we should know..."><?= h((string) ($_POST['notes'] ?? '')) ?></textarea>
               </div>
 
+              <?php if ($consultFeeEnabled): ?>
+                <div class="form-field full">
+                  <div
+                    id="consultFeeNoticeBox"
+                    class="consult-fee-banner <?= $visitType === 'New Patient' ? 'is-new-patient' : 'is-waived' ?>"
+                    data-fee="<?= $consultFeeAmount ?>"
+                  >
+                    <strong>New Patient Consultation Fee: ₹<?= number_format($consultFeeAmount) ?></strong>
+                    <span>
+                      <?= $visitType === 'New Patient'
+                        ? 'After you click Book & Proceed to Payment, UPI QR / Card / NetBanking / Pay at Clinic options will open immediately.'
+                        : 'No new-patient consultation fee required for Returning / Emergency visits.' ?>
+                    </span>
+                  </div>
+                </div>
+              <?php endif; ?>
+
               <div class="form-field full">
-                <button type="submit" class="btn btn-primary btn-full"><?= h(t('Request Appointment')) ?></button>
+                <button type="submit" id="bookSubmitBtn" class="btn btn-primary btn-full">
+                  <?= ($consultFeeEnabled && $visitType === 'New Patient') ? h(t('Book Appointment & Open Payment (₹' . number_format($consultFeeAmount) . ') →')) : h(t('Request Appointment')) ?>
+                </button>
               </div>
             </div>
           </form>
