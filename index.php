@@ -4,12 +4,10 @@ $activePage = 'home';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/config/storage.php';
 
-$services = get_dental_services();
 $doctors = get_doctors();
 $liveQueueToday = get_live_queue_for_date();
 $heroStats = $clinic['stats'];
 $faqs = get_faqs();
-$categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', 'Emergency'];
 ?>
 
 <!-- Hero Section -->
@@ -103,55 +101,6 @@ $categories = ['All', 'Preventive', 'Cosmetic', 'Restorative', 'Orthodontics', '
 </section>
 
 <?php include __DIR__ . '/includes/treatment-icons-section.php'; ?>
-
-<!-- Interactive Services Showcase -->
-<section class="section">
-  <div class="container">
-    <div class="section-header-split">
-      <div class="section-header">
-        <span class="eyebrow"><?= h(t('Comprehensive Care')) ?></span>
-        <h2><?= h(t('Every specialist under one calm roof.')) ?></h2>
-        <p><?= h(t('Filter by treatment category to see transparent starting fees, visit durations, and reserve your spot directly.')) ?></p>
-      </div>
-      <a href="services.php" class="btn btn-outline btn-sm"><?= h(t('View Full Fee Guide →')) ?></a>
-    </div>
-
-    <div class="filter-pills" role="tablist" aria-label="Filter Dental Services">
-      <?php foreach ($categories as $idx => $cat): ?>
-        <button type="button" class="filter-pill <?= $idx === 0 ? 'is-active' : '' ?>" data-filter-btn="<?= h($cat) ?>">
-          <?= h(t($cat)) ?>
-        </button>
-      <?php endforeach; ?>
-    </div>
-
-    <div class="services-grid">
-      <?php foreach ($services as $svc): ?>
-        <article class="service-card" data-service-category="<?= h($svc['category']) ?>">
-          <div>
-            <div class="service-top">
-              <span class="service-cat"><?= h(t($svc['category'])) ?></span>
-              <span class="badge"><?= h($svc['badge']) ?></span>
-            </div>
-            <h3><?= h($svc['title']) ?></h3>
-            <p><?= h($svc['short']) ?></p>
-            <ul class="service-highlights">
-              <?php foreach ($svc['highlights'] as $pt): ?>
-                <li><?= h($pt) ?></li>
-              <?php endforeach; ?>
-            </ul>
-          </div>
-          <div class="service-footer">
-            <div class="service-meta">
-              <strong><?= h($svc['price']) ?></strong>
-              <span><?= h($svc['duration']) ?></span>
-            </div>
-            <a href="book.php?service=<?= urlencode($svc['title']) ?>" class="btn btn-outline btn-sm"><?= h(t('Book')) ?></a>
-          </div>
-        </article>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</section>
 
 <!-- Interactive Smile Goal Advisor -->
 <section class="section section-soft">
