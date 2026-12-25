@@ -398,6 +398,7 @@ if ($isLoggedIn && isset($_POST['action']) && $_POST['action'] === 'update_statu
 
             $_SESSION['last_confirmed_whatsapp'] = [
                 'reference_code' => $confirmedAppt['reference_code'],
+                'token_number' => (int) ($confirmedAppt['token_number'] ?? 0),
                 'patient_name' => $confirmedAppt['patient_name'],
                 'phone_formatted' => $waPhone,
                 'preferred_date' => $confirmedAppt['preferred_date'],
@@ -694,7 +695,14 @@ require_once __DIR__ . '/includes/header.php';
                       data-status="<?= h((string) ($appt['status'] ?? 'Pending')) ?>"
                       data-default-cat="<?= h($defaultCatId) ?>"
                     >
-                      <td><span class="admin-ref-code"><?= h($ref) ?></span></td>
+                      <td>
+                        <span class="admin-ref-code"><?= h($ref) ?></span>
+                        <?php if (!empty($appt['token_number'])): ?>
+                          <div style="margin-top:0.35rem;">
+                            <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700;">Token #<?= (int) $appt['token_number'] ?></span>
+                          </div>
+                        <?php endif; ?>
+                      </td>
                       <td><strong><?= h($appt['patient_name']) ?></strong><br /><small style="color:var(--muted);"><?= h($appt['phone']) ?></small></td>
                       <td><strong><?= h($appt['service']) ?></strong><br /><small style="color:var(--muted);"><?= h($appt['doctor']) ?></small></td>
                       <td><?= h($appt['preferred_date']) ?><br /><small style="color:var(--muted);"><?= h($appt['preferred_time']) ?></small></td>
@@ -984,7 +992,11 @@ require_once __DIR__ . '/includes/header.php';
         <?php $apiRes = $lastConfirmedWhatsapp['api_result'] ?? null; ?>
         <div class="alert <?= ($apiRes !== null && !$apiRes['ok']) ? 'alert-error' : 'alert-success' ?>" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem;">
           <div style="flex:1; min-width:260px;">
-            <strong>Appointment Confirmed (<?= h($lastConfirmedWhatsapp['reference_code']) ?>)</strong> —
+            <strong>Appointment Confirmed (<?= h($lastConfirmedWhatsapp['reference_code']) ?>)</strong>
+            <?php if (!empty($lastConfirmedWhatsapp['token_number'])): ?>
+              <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700; margin:0 0.25rem;">Token #<?= (int) $lastConfirmedWhatsapp['token_number'] ?></span>
+            <?php endif; ?>
+            —
             <?= h($lastConfirmedWhatsapp['patient_name']) ?> is confirmed for
             <strong><?= h($lastConfirmedWhatsapp['preferred_date']) ?> at <?= h($lastConfirmedWhatsapp['preferred_time']) ?></strong>
             (WhatsApp: +<?= h($lastConfirmedWhatsapp['phone_formatted']) ?> · <?= h($supportedLanguages[$lastConfirmedWhatsapp['lang'] ?? 'en'] ?? 'English') ?>).
@@ -1113,7 +1125,14 @@ require_once __DIR__ . '/includes/header.php';
                     data-clinic-address="<?= h($clinic['address'] . ', ' . $clinic['city_state']) ?>"
                     data-clinic-phone="<?= h($clinic['phone']) ?>"
                   >
-                    <td><span class="admin-ref-code"><?= h($ref) ?></span></td>
+                    <td>
+                      <span class="admin-ref-code"><?= h($ref) ?></span>
+                      <?php if (!empty($appt['token_number'])): ?>
+                        <div style="margin-top:0.35rem;">
+                          <span class="tag" style="background:#e6f6ec; color:#156e3a; font-weight:700;">Token #<?= (int) $appt['token_number'] ?></span>
+                        </div>
+                      <?php endif; ?>
+                    </td>
                     <td>
                       <div class="admin-patient-cell">
                         <span class="admin-avatar" aria-hidden="true"><?= h($initials) ?></span>

@@ -342,14 +342,21 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
     $service = translate_whatsapp_service_name($rawService, $resolvedLang);
     $doctor = translate_whatsapp_doctor_name($rawDoctor, $resolvedLang);
     $formattedDate = format_whatsapp_date_localized($rawDate, $resolvedLang);
+    $tokenNum = (int) ($appointment['token_number'] ?? 0);
 
     if ($resolvedLang === 'gu') {
         $clinicName = 'ડૉ. કેતનનું એડવાન્સ્ડ ડેન્ટલ ક્લિનિક';
-        return implode("\n", [
+        $lines = [
             "નમસ્તે {$patient},",
             '',
             "*{$clinicName}* ખાતે તમારી એપોઇન્ટમેન્ટ *કન્ફર્મ (CONFIRMED)* થઈ ગઈ છે!",
             '',
+        ];
+        if ($tokenNum > 0) {
+            $lines[] = "ટોકન નંબર: *#{$tokenNum}*";
+        }
+        array_push(
+            $lines,
             "રેફરન્સ નંબર: {$ref}",
             "સારવાર: {$service}",
             "ડૉક્ટર: {$doctor}",
@@ -359,17 +366,24 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
             "ક્લિનિકનું સરનામું: {$addressLine}",
             "સમય બદલવો છે? કૉલ કરો: {$clinicPhone}.",
             '',
-            'અમે તમને મળવા આતુર છીએ!',
-        ]);
+            'અમે તમને મળવા આતુર છીએ!'
+        );
+        return implode("\n", $lines);
     }
 
     if ($resolvedLang === 'hi') {
         $clinicName = 'डॉ. केतन का एडवांस्ड डेंटल क्लिनिक';
-        return implode("\n", [
+        $lines = [
             "नमस्ते {$patient},",
             '',
             "*{$clinicName}* में आपकी अपॉइंटमेंट *कन्फर्म (CONFIRMED)* हो गई है!",
             '',
+        ];
+        if ($tokenNum > 0) {
+            $lines[] = "टोकन नंबर: *#{$tokenNum}*";
+        }
+        array_push(
+            $lines,
             "रेफ़रेंस नंबर: {$ref}",
             "उपचार: {$service}",
             "डॉक्टर: {$doctor}",
@@ -379,17 +393,24 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
             "क्लिनिक का पता: {$addressLine}",
             "समय बदलना चाहते हैं? कॉल करें: {$clinicPhone}।",
             '',
-            'हम आपसे मिलने की प्रतीक्षा कर रहे हैं!',
-        ]);
+            'हम आपसे मिलने की प्रतीक्षा कर रहे हैं!'
+        );
+        return implode("\n", $lines);
     }
 
     if ($resolvedLang === 'mr') {
         $clinicName = 'डॉ. केतन यांचे अॅडव्हान्स्ड डेंटल क्लिनिक';
-        return implode("\n", [
+        $lines = [
             "नमस्कार {$patient},",
             '',
             "*{$clinicName}* येथे तुमची अपॉइंटमेंट *कन्फर्म (CONFIRMED)* झाली आहे!",
             '',
+        ];
+        if ($tokenNum > 0) {
+            $lines[] = "टोकन क्रमांक: *#{$tokenNum}*";
+        }
+        array_push(
+            $lines,
             "रेफरन्स क्रमांक: {$ref}",
             "उपचार: {$service}",
             "डॉक्टर: {$doctor}",
@@ -399,15 +420,22 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
             "क्लिनिकचा पत्ता: {$addressLine}",
             "वेळ बदलायची आहे का? कॉल करा: {$clinicPhone}.",
             '',
-            'आम्ही तुमच्या भेटीची वाट पाहत आहोत!',
-        ]);
+            'आम्ही तुमच्या भेटीची वाट पाहत आहोत!'
+        );
+        return implode("\n", $lines);
     }
 
-    return implode("\n", [
+    $lines = [
         "Hello {$patient},",
         '',
         "Your appointment at *{$clinic['name']}* is *CONFIRMED*!",
         '',
+    ];
+    if ($tokenNum > 0) {
+        $lines[] = "Token Number: *#{$tokenNum}*";
+    }
+    array_push(
+        $lines,
         "Reference: {$ref}",
         "Treatment: {$service}",
         "Doctor: {$doctor}",
@@ -417,8 +445,9 @@ function build_confirmation_whatsapp_message(array $appointment, array $clinic, 
         "Clinic Address: {$clinic['address']}, {$clinic['city_state']}",
         "Need to reschedule? Call {$clinic['phone']}.",
         '',
-        'We look forward to seeing you!',
-    ]);
+        'We look forward to seeing you!'
+    );
+    return implode("\n", $lines);
 }
 
 /**

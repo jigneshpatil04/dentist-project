@@ -58,6 +58,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 visit_type VARCHAR(30) NOT NULL DEFAULT 'New Patient',
                 gender VARCHAR(20) NULL,
                 preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en',
+                token_number INT NULL,
+                token_date DATE NULL,
                 notes TEXT NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'Pending',
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -121,6 +123,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
             )",
             "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en'",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_number INT NULL",
+            "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_date DATE NULL",
         ];
     } else {
         $queries = [
@@ -137,6 +141,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 `visit_type` ENUM('New Patient', 'Returning Patient', 'Emergency') NOT NULL DEFAULT 'New Patient',
                 `gender` VARCHAR(20) NULL,
                 `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en',
+                `token_number` INT UNSIGNED NULL,
+                `token_date` DATE NULL,
                 `notes` TEXT NULL,
                 `status` ENUM('Pending', 'Confirmed', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
                 `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -212,6 +218,8 @@ function ensure_mysql_schema(PDO $pdo): void
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "ALTER TABLE `appointments` ADD COLUMN `preferred_lang` VARCHAR(10) NOT NULL DEFAULT 'en' AFTER `gender`",
+            "ALTER TABLE `appointments` ADD COLUMN `token_number` INT UNSIGNED NULL AFTER `preferred_lang`",
+            "ALTER TABLE `appointments` ADD COLUMN `token_date` DATE NULL AFTER `token_number`",
         ];
     }
 
@@ -389,6 +397,8 @@ function save_appointment(array $data): array
         'visit_type' => trim($data['visit_type'] ?? 'New Patient'),
         'gender' => trim((string) ($data['gender'] ?? '')),
         'preferred_lang' => normalize_appointment_lang($data['preferred_lang'] ?? null),
+        'token_number' => null,
+        'token_date' => null,
         'notes' => trim($data['notes'] ?? ''),
         'status' => 'Pending',
         'created_at' => date('Y-m-d H:i:s'),
@@ -510,6 +520,8 @@ function get_appointment_by_reference(string $referenceCode): ?array
 
 /**
  * Updates an appointment's status and optionally its preferred date/time and language.
+ * When status is set to 'Confirmed', assigns the next daily sequential Token Number (1, 2, 3...)
+ * scoped to the appointment's visit date so each new day resets and starts from 1.
  */
 function update_appointment_details(
     string $referenceCode,
@@ -524,7 +536,7 @@ function update_appointment_details(
     }
 
     $cleanDate = ($preferredDate !== null && trim($preferredDate) !== '' && strtotime($preferredDate) !== false)
-        ? trim($preferredDate)
+        ? date('Y-m-d', strtotime(trim($preferredDate)))
         : null;
     $cleanTime = ($preferredTime !== null && trim($preferredTime) !== '')
         ? trim($preferredTime)
@@ -551,6 +563,38 @@ function update_appointment_details(
             $fields[] = 'preferred_lang = :preferred_lang';
             $params[':preferred_lang'] = $cleanLang;
         }
+
+        if ($status === 'Confirmed') {
+            try {
+                $curStmt = $pdo->prepare('SELECT preferred_date, token_number, token_date FROM appointments WHERE reference_code = :ref LIMIT 1');
+                $curStmt->execute([':ref' => $referenceCode]);
+                $curRow = $curStmt->fetch();
+                if (is_array($curRow)) {
+                    $effectiveDate = $cleanDate ?? trim((string) ($curRow['preferred_date'] ?? ''));
+                    if ($effectiveDate === '' || strtotime($effectiveDate) === false) {
+                        $effectiveDate = date('Y-m-d');
+                    } else {
+                        $effectiveDate = date('Y-m-d', strtotime($effectiveDate));
+                    }
+                    $existingToken = (int) ($curRow['token_number'] ?? 0);
+                    $existingTokenDate = trim((string) ($curRow['token_date'] ?? ''));
+                    if ($existingToken > 0 && $existingTokenDate === $effectiveDate) {
+                        $assignedToken = $existingToken;
+                    } else {
+                        $maxStmt = $pdo->prepare('SELECT COALESCE(MAX(token_number), 0) FROM appointments WHERE token_date = :tdate');
+                        $maxStmt->execute([':tdate' => $effectiveDate]);
+                        $assignedToken = ((int) $maxStmt->fetchColumn()) + 1;
+                    }
+                    $fields[] = 'token_number = :token_number';
+                    $fields[] = 'token_date = :token_date';
+                    $params[':token_number'] = $assignedToken;
+                    $params[':token_date'] = $effectiveDate;
+                }
+            } catch (Throwable $e) {
+                // Token columns unavailable under restricted DB permissions
+            }
+        }
+
         try {
             $sql = 'UPDATE appointments SET ' . implode(', ', $fields) . ' WHERE reference_code = :ref';
             $stmt = $pdo->prepare($sql);
@@ -563,29 +607,55 @@ function update_appointment_details(
     }
 
     $appointments = read_json_records('appointments.json');
-    $updated = false;
-    foreach ($appointments as &$item) {
+    $targetIdx = null;
+    foreach ($appointments as $idx => $item) {
         if (($item['reference_code'] ?? '') === $referenceCode) {
-            $item['status'] = $status;
-            if ($cleanDate !== null) {
-                $item['preferred_date'] = $cleanDate;
-            }
-            if ($cleanTime !== null) {
-                $item['preferred_time'] = $cleanTime;
-            }
-            if ($cleanLang !== null) {
-                $item['preferred_lang'] = $cleanLang;
-            }
-            $updated = true;
+            $targetIdx = $idx;
             break;
         }
     }
-    unset($item);
-
-    if ($updated) {
-        return write_json_records('appointments.json', $appointments);
+    if ($targetIdx === null) {
+        return false;
     }
-    return false;
+
+    $item = $appointments[$targetIdx];
+    $item['status'] = $status;
+    if ($cleanDate !== null) {
+        $item['preferred_date'] = $cleanDate;
+    }
+    if ($cleanTime !== null) {
+        $item['preferred_time'] = $cleanTime;
+    }
+    if ($cleanLang !== null) {
+        $item['preferred_lang'] = $cleanLang;
+    }
+
+    if ($status === 'Confirmed') {
+        $effectiveDate = $cleanDate ?? trim((string) ($item['preferred_date'] ?? ''));
+        if ($effectiveDate === '' || strtotime($effectiveDate) === false) {
+            $effectiveDate = date('Y-m-d');
+        } else {
+            $effectiveDate = date('Y-m-d', strtotime($effectiveDate));
+        }
+        $existingToken = (int) ($item['token_number'] ?? 0);
+        $existingTokenDate = trim((string) ($item['token_date'] ?? ''));
+        if ($existingToken <= 0 || $existingTokenDate !== $effectiveDate) {
+            $maxToken = 0;
+            foreach ($appointments as $other) {
+                if (($other['token_date'] ?? '') === $effectiveDate) {
+                    $t = (int) ($other['token_number'] ?? 0);
+                    if ($t > $maxToken) {
+                        $maxToken = $t;
+                    }
+                }
+            }
+            $item['token_number'] = $maxToken + 1;
+            $item['token_date'] = $effectiveDate;
+        }
+    }
+
+    $appointments[$targetIdx] = $item;
+    return write_json_records('appointments.json', $appointments);
 }
 
 /**
